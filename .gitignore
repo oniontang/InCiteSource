@@ -23,9 +23,6 @@ data/
 web/node_modules/
 web/dist/
 
-# 演示截图与录屏（旧界面素材，替换后再决定是否纳入版本库）
-assets/
-
 # 系统文件
 .DS_Store
 Thumbs.db

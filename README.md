@@ -20,6 +20,18 @@
 
 Python 3.12 · SQLAlchemy + aiosqlite · SQLite FTS5 · FastAPI · MCP · jieba · pypdfium2 / pdfplumber · Vue 3 + Vite（预构建产物随包分发）
 
+## 界面
+
+| 知识库列表：页数、节点数、切片数与覆盖率 | 目录树：章节节点、物理页、来源与置信度 |
+|---|---|
+| ![知识库列表](assets/library.png) | ![目录树与页码](assets/doc-toc.png) |
+
+| 跨文档检索：章节路径、页码与分值 | 正文与切片复核：锚点、勘误与手记 |
+|---|---|
+| ![检索结果](assets/search.png) | ![正文阅读](assets/doc-read.png) |
+
+截图为演示语料（虚构示例文档），非真实业务数据。
+
 ## 快速开始
 
 ```bash
