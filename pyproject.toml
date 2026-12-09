@@ -5,7 +5,6 @@ description = "InCiteSource：本地优先的文档知识库（目录树索引 +
 requires-python = ">=3.12,<3.14"
 authors = [{ name = "Your Name", email = "you@example.com" }]
 license = "MIT"
-license-files = ["LICENSE"]
 dependencies = [
     "sqlalchemy[asyncio]>=2.0.36",
     "aiosqlite>=0.20.0",

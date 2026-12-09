@@ -140,8 +140,6 @@ python -m pytest -q
 - 跨语言检索依赖同义词表，默认不启用。
 - 单机 SQLite，未内置多租户与用户体系；对外提供服务需自行在反向代理层完成鉴权。
 
-## 许可
+## 第三方组件
 
-MIT License，见 [`LICENSE`](LICENSE)。
-
-第三方组件保留自身许可：`vendor/pageindex/` 为 MIT，声明见 [`vendor/pageindex/NOTICE.md`](vendor/pageindex/NOTICE.md)。
+`vendor/pageindex/` 的代码版权归 Vectify AI 所有，按 MIT 许可使用，声明见 [`vendor/pageindex/NOTICE.md`](vendor/pageindex/NOTICE.md)。
