@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700" role="img" aria-label="InCiteSource 系统架构图">
+  <rect width="1200" height="700" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b9b6ae"/>
+    </marker>
+    <marker id="arrow-opt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#86a8a1"/>
+    </marker>
+  </defs>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+
+    <!-- 01 使用方 -->
+    <text x="30" y="24" font-size="10.5" letter-spacing="1.6" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">01 · 使用方</text>
+
+    <rect x="30" y="36" width="364" height="80" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="48" y="62" font-size="13" font-weight="600" fill="#1b1b1f">浏览器 / 内部系统</text>
+    <text x="48" y="83" font-size="11" fill="#6b6b74">检索、正文复核、治理与任务页</text>
+    <text x="48" y="101" font-size="10.5" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">HTTP(S)</text>
+
+    <rect x="418" y="36" width="364" height="80" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="436" y="62" font-size="13" font-weight="600" fill="#1b1b1f">业务 Agent（MCP 客户端）</text>
+    <text x="436" y="83" font-size="11" fill="#6b6b74">取原文、留手记、提交修正提案</text>
+    <text x="436" y="101" font-size="10.5" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">stdio / streamable-http</text>
+
+    <rect x="806" y="36" width="364" height="80" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="824" y="62" font-size="13" font-weight="600" fill="#1b1b1f">运维 CLI</text>
+    <text x="824" y="83" font-size="11" fill="#6b6b74">初始化、入库、巡检、备份</text>
+    <text x="824" y="101" font-size="10.5" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">incite · incite-mcp · incite-web</text>
+
+    <line x1="212" y1="116" x2="212" y2="166" stroke="#c9c5bc" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <line x1="600" y1="116" x2="600" y2="166" stroke="#c9c5bc" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <line x1="988" y1="116" x2="988" y2="166" stroke="#c9c5bc" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+    <!-- 02 接入层 -->
+    <text x="30" y="160" font-size="10.5" letter-spacing="1.6" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">02 · 接入层</text>
+
+    <rect x="30" y="172" width="364" height="80" rx="9" fill="#f2f8f6" stroke="#b9d3cc"/>
+    <text x="48" y="198" font-size="13" font-weight="600" fill="#1f5f57">反向代理 / 鉴权（外部部署）</text>
+    <text x="48" y="219" font-size="11" fill="#6b6b74">TLS · SSO / Bearer Token · 限流</text>
+    <text x="48" y="237" font-size="10.5" fill="#7d9d97" font-family="ui-monospace, Menlo, monospace">应用默认只绑 127.0.0.1</text>
+
+    <rect x="418" y="172" width="364" height="80" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="436" y="198" font-size="13" font-weight="600" fill="#1b1b1f" font-family="ui-monospace, Menlo, monospace">incite-web</text>
+    <text x="436" y="219" font-size="11" fill="#6b6b74">FastAPI · 70 个 /api 端点 · SSE</text>
+    <text x="436" y="237" font-size="10.5" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">上传队列 · 运行回放 · 静态前端</text>
+
+    <rect x="806" y="172" width="364" height="80" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="824" y="198" font-size="13" font-weight="600" fill="#1b1b1f" font-family="ui-monospace, Menlo, monospace">incite-mcp</text>
+    <text x="824" y="219" font-size="11" fill="#6b6b74">默认 14 工具，full 47 工具</text>
+    <text x="824" y="237" font-size="10.5" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">会话身份 · 调用与结果留痕</text>
+
+    <line x1="212" y1="252" x2="212" y2="302" stroke="#c9c5bc" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <line x1="600" y1="252" x2="600" y2="302" stroke="#c9c5bc" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <line x1="988" y1="252" x2="988" y2="302" stroke="#c9c5bc" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+    <!-- 03 核心 -->
+    <text x="30" y="296" font-size="10.5" letter-spacing="1.6" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">03 · 核心能力</text>
+
+    <rect x="30" y="308" width="364" height="120" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="48" y="334" font-size="13" font-weight="600" fill="#1b1b1f">入库流水线</text>
+    <text x="48" y="356" font-size="11" fill="#6b6b74">通道降级：文本层 → DOCX → OCR</text>
+    <text x="48" y="374" font-size="11" fill="#6b6b74">目录重建（多通道级联 + 打分仲裁）</text>
+    <text x="48" y="392" font-size="11" fill="#6b6b74">按标题切段 · 1200 字切片 · 页跨度</text>
+    <text x="48" y="410" font-size="11" fill="#6b6b74">FTS5 索引 · 图表资源抽取</text>
+    <text x="48" y="424" font-size="10" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">独立子进程 · 心跳 / 租约 / 重启恢复</text>
+
+    <rect x="418" y="308" width="364" height="120" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="436" y="334" font-size="13" font-weight="600" fill="#1b1b1f">检索与引用</text>
+    <text x="436" y="356" font-size="11" fill="#6b6b74">确定性路由：文档号 / 章节号 / 标题</text>
+    <text x="436" y="374" font-size="11" fill="#6b6b74">BM25 权重 3 : 2 : 1，装置页降权</text>
+    <text x="436" y="392" font-size="11" fill="#6b6b74">read_section 返回章节路径与物理页</text>
+    <text x="436" y="410" font-size="11" fill="#6b6b74">引用置信 high / page / low</text>
+    <text x="436" y="424" font-size="10" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">零命中兜底：LIKE → doc_fts → hints</text>
+
+    <rect x="806" y="308" width="364" height="120" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="824" y="334" font-size="13" font-weight="600" fill="#1b1b1f">治理与双 Agent</text>
+    <text x="824" y="356" font-size="11" fill="#6b6b74">九类质量信号 · 用量热度 · 零命中</text>
+    <text x="824" y="374" font-size="11" fill="#6b6b74">提案 → 校验 → 快照 → 复测 → 回滚</text>
+    <text x="824" y="392" font-size="11" fill="#6b6b74">纲目（入库目录）· 编修（质量问题）</text>
+    <text x="824" y="410" font-size="11" fill="#6b6b74">L1 自动落地 · L2 人工批准</text>
+    <text x="824" y="424" font-size="10" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">无 LLM 时确定性策略仍可用</text>
+
+    <line x1="165" y1="428" x2="165" y2="478" stroke="#c9c5bc" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <line x1="455" y1="428" x2="455" y2="478" stroke="#c9c5bc" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <line x1="745" y1="428" x2="745" y2="478" stroke="#86a8a1" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arrow-opt)"/>
+    <line x1="1035" y1="428" x2="1035" y2="478" stroke="#86a8a1" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arrow-opt)"/>
+
+    <!-- 04 存储与模型 -->
+    <text x="30" y="472" font-size="10.5" letter-spacing="1.6" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">04 · 存储与模型依赖</text>
+
+    <rect x="30" y="484" width="270" height="120" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="48" y="510" font-size="13" font-weight="600" fill="#1b1b1f" font-family="ui-monospace, Menlo, monospace">SQLite + FTS5</text>
+    <text x="48" y="532" font-size="11" fill="#6b6b74">单文件 data/incite.db</text>
+    <text x="48" y="550" font-size="11" fill="#6b6b74">31 张表 · WAL</text>
+    <text x="48" y="568" font-size="11" fill="#6b6b74">chunk_fts / doc_fts</text>
+    <text x="48" y="590" font-size="10" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">本地 SSD · 建议 0600</text>
+
+    <rect x="320" y="484" width="270" height="120" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="338" y="510" font-size="13" font-weight="600" fill="#1b1b1f">数据目录</text>
+    <text x="338" y="532" font-size="11" fill="#6b6b74">原文（只读）· 转换 PDF</text>
+    <text x="338" y="550" font-size="11" fill="#6b6b74">OCR 缓存 · 图表资源</text>
+    <text x="338" y="568" font-size="11" fill="#6b6b74">基线 · 快照 · 上传暂存</text>
+    <text x="338" y="590" font-size="10" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">本地盘或 NAS · 建议 0700</text>
+
+    <rect x="610" y="484" width="270" height="120" rx="9" fill="#fdfaf6" stroke="#ddd2c2" stroke-dasharray="4 3"/>
+    <text x="628" y="510" font-size="13" font-weight="600" fill="#8a6a45">私有 LLM（可选）</text>
+    <text x="628" y="532" font-size="11" fill="#6b6b74">vLLM / Ollama / Xinference</text>
+    <text x="628" y="550" font-size="11" fill="#6b6b74">OpenAI 兼容 /v1</text>
+    <text x="628" y="568" font-size="11" fill="#6b6b74">纲目 / 编修 / 测试台</text>
+    <text x="628" y="590" font-size="10" fill="#a58a6e" font-family="ui-monospace, Menlo, monospace">内网地址 · 不可用时自动降级</text>
+
+    <rect x="900" y="484" width="270" height="120" rx="9" fill="#fdfaf6" stroke="#ddd2c2" stroke-dasharray="4 3"/>
+    <text x="918" y="510" font-size="13" font-weight="600" fill="#8a6a45">私有 OCR（可选）</text>
+    <text x="918" y="532" font-size="11" fill="#6b6b74">PaddleOCR-VL / MinerU</text>
+    <text x="918" y="550" font-size="11" fill="#6b6b74">PaddleX 服务</text>
+    <text x="918" y="568" font-size="11" fill="#6b6b74">仅扫描件需要</text>
+    <text x="918" y="590" font-size="10" fill="#a58a6e" font-family="ui-monospace, Menlo, monospace">GPU 可选 · 私网 HTTPS</text>
+
+    <!-- 05 运维基线 -->
+    <text x="30" y="626" font-size="10.5" letter-spacing="1.6" fill="#9a9aa3" font-family="ui-monospace, Menlo, monospace">05 · 横切基线</text>
+
+    <rect x="30" y="638" width="1140" height="52" rx="9" fill="#fbfbf9" stroke="#dcd9d2"/>
+    <text x="48" y="661" font-size="12" font-weight="600" fill="#1b1b1f">运维与安全基线</text>
+    <text x="48" y="679" font-size="10.5" fill="#6b6b74">加密备份（数据库 + 数据目录 + .env）· 目录限权 · 监控告警 · 审计留痕 · 升级与回滚 · 密钥不出服务端</text>
+
+    <text x="1170" y="661" font-size="10" fill="#9a9aa3" text-anchor="end" font-family="ui-monospace, Menlo, monospace">可选依赖以虚线表示</text>
+  </g>
+</svg>
