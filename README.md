@@ -1,12 +1,15 @@
 # InCiteSource
 
+> **InCiteSource 虚实未来 -【引据回源】**
+>
+> **引** = 有出处的引用
+> **据** = 凭据、可核对的依据
+>
+> 访问留痕、变更快照、双 Agent 治理（纲目 / 编修）
+
 把本地 PDF、扫描件、Word 与 Markdown 组织成一座可被 Agent 调用的图书馆：每个切片对齐到文档小节，每个小节对齐到 PDF 物理页，检索结果能直接回到原文页码。
 
 适用于必须「引原文、标页码」的场景：标准、法规、合同、专利、检测报告、审计底稿。
-
-![Python](https://img.shields.io/badge/python-3.12%E2%80%933.13-blue)
-![Index](https://img.shields.io/badge/index-SQLite%20FTS5-lightgrey)
-![Interface](https://img.shields.io/badge/interface-MCP%20%2B%20HTTP-informational)
 
 ---
 
@@ -14,11 +17,11 @@
 
 通用 RAG 方案落到规范文档上，通常会遇到三个问题：
 
-| 问题 | 后果 | 本项目的做法 |
-|---|---|---|
-| 向量检索给不出页码 | 引用无法核对，交付物不可用 | 先重建目录树，切片天然携带章节路径与物理页 |
-| 定长切片把一节拆散 | 上下文断裂，跨节污染 | 先按标题边界切段，再在段内按长度切分 |
-| AI 直接改库、不可回滚 | 改坏了无法追溯 | 派生层只接受提案，写前快照、写后复测、变差自动回滚 |
+| 问题                  | 后果                       | 本项目的做法                                       |
+| --------------------- | -------------------------- | -------------------------------------------------- |
+| 向量检索给不出页码    | 引用无法核对，交付物不可用 | 先重建目录树，切片天然携带章节路径与物理页         |
+| 定长切片把一节拆散    | 上下文断裂，跨节污染       | 先按标题边界切段，再在段内按长度切分               |
+| AI 直接改库、不可回滚 | 改坏了无法追溯             | 派生层只接受提案，写前快照、写后复测、变差自动回滚 |
 
 ## 架构
 
@@ -45,11 +48,11 @@
 
 阅读接口因此能返回 `pdf_page_start / pdf_page_end` 与引用置信度：
 
-| 置信度 | 含义 |
-|---|---|
-| `high` | 该节有直接归属切片 |
-| `page` | 调用方按页范围读取 |
-| `low` | 无归属切片，按页码兜底，内容可能不完整 |
+| 置信度 | 含义                                   |
+| ------ | -------------------------------------- |
+| `high` | 该节有直接归属切片                     |
+| `page` | 调用方按页范围读取                     |
+| `low`  | 无归属切片，按页码兜底，内容可能不完整 |
 
 ### 确定性检索：打分之前先路由
 
@@ -79,12 +82,12 @@
 ## 界面
 
 | 知识库列表：页数、节点数、切片数与覆盖率 | 目录树：章节节点、物理页、来源与置信度 |
-|---|---|
-| ![知识库列表](assets/library.png) | ![目录树与页码](assets/doc-toc.png) |
+| ---------------------------------------- | -------------------------------------- |
+| ![知识库列表](assets/library.png)        | ![目录树与页码](assets/doc-toc.png)    |
 
 | 跨文档检索：章节路径、页码与分值 | 正文与切片复核：锚点、勘误与手记 |
-|---|---|
-| ![检索结果](assets/search.png) | ![正文阅读](assets/doc-read.png) |
+| -------------------------------- | -------------------------------- |
+| ![检索结果](assets/search.png)   | ![正文阅读](assets/doc-read.png) |
 
 截图为演示语料（虚构示例文档），非真实业务数据。
 
@@ -127,11 +130,11 @@ incite-web
 
 三个入口：
 
-| 命令 | 作用 |
-|---|---|
-| `incite` | CLI：初始化、入库、检索、巡检、备份 |
+| 命令         | 作用                                       |
+| ------------ | ------------------------------------------ |
+| `incite`     | CLI：初始化、入库、检索、巡检、备份        |
 | `incite-mcp` | MCP Server（stdio 或内网 streamable-http） |
-| `incite-web` | Web 界面与 HTTP API |
+| `incite-web` | Web 界面与 HTTP API                        |
 
 不安装也可以直接从仓库运行：
 
@@ -143,20 +146,20 @@ uvx --from git+https://github.com/oniontang/InCiteSource incite-mcp
 
 配置来自环境变量或项目根目录的 `.env`：
 
-| 变量 | 默认值 | 说明 |
-|---|---|---|
-| `INCITE_DB_PATH` | `data/incite.db` | SQLite 数据库路径 |
-| `INCITE_DATA_DIR` | `data` | 原文、OCR 缓存、图片资源、快照目录 |
-| `INCITE_TOOLS` | `default` | MCP 工具面：`default`（14）或 `full`（47） |
-| `INCITE_MAX_CHUNK_CHARS` | `1200` | 切片最大字符数 |
-| `INCITE_CHUNK_OVERLAP` | `100` | 相邻切片重叠字符数 |
-| `INCITE_INGEST_CONCURRENCY` | `2` | 单机并行解析数 |
-| `INCITE_INGEST_ROOTS` | 空 | 允许入库的额外根目录 |
-| `INCITE_ALLOW_NONLOCAL` | `false` | 是否允许绑定非本机地址（服务无登录，慎用） |
-| `INCITE_OCR_PROVIDER` | `paddle` | `paddle` / `mistral` / `mineru` / `azure` |
-| `INCITE_OCR_ALLOW_PRIVATE_HOSTS` | `false` | 允许自建 OCR 使用内网地址与 http |
-| `INCITE_LLM_BASE_URL` / `_API_KEY` / `_MODEL` | 空 | OpenAI 兼容端点，留空则不启用 LLM 能力 |
-| `INCITE_SEARCH_SYNONYMS` | 空 | 查询同义词表（JSON），用于跨语言或领域别名 |
+| 变量                                          | 默认值           | 说明                                       |
+| --------------------------------------------- | ---------------- | ------------------------------------------ |
+| `INCITE_DB_PATH`                              | `data/incite.db` | SQLite 数据库路径                          |
+| `INCITE_DATA_DIR`                             | `data`           | 原文、OCR 缓存、图片资源、快照目录         |
+| `INCITE_TOOLS`                                | `default`        | MCP 工具面：`default`（14）或 `full`（47） |
+| `INCITE_MAX_CHUNK_CHARS`                      | `1200`           | 切片最大字符数                             |
+| `INCITE_CHUNK_OVERLAP`                        | `100`            | 相邻切片重叠字符数                         |
+| `INCITE_INGEST_CONCURRENCY`                   | `2`              | 单机并行解析数                             |
+| `INCITE_INGEST_ROOTS`                         | 空               | 允许入库的额外根目录                       |
+| `INCITE_ALLOW_NONLOCAL`                       | `false`          | 是否允许绑定非本机地址（服务无登录，慎用） |
+| `INCITE_OCR_PROVIDER`                         | `paddle`         | `paddle` / `mistral` / `mineru` / `azure`  |
+| `INCITE_OCR_ALLOW_PRIVATE_HOSTS`              | `false`          | 允许自建 OCR 使用内网地址与 http           |
+| `INCITE_LLM_BASE_URL` / `_API_KEY` / `_MODEL` | 空               | OpenAI 兼容端点，留空则不启用 LLM 能力     |
+| `INCITE_SEARCH_SYNONYMS`                      | 空               | 查询同义词表（JSON），用于跨语言或领域别名 |
 
 模型端点与 OCR 端点也可以在 Web 的「设置」页维护，密钥只存在服务端，接口不回显明文。
 
