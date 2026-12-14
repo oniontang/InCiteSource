@@ -280,7 +280,7 @@ function focusGroup(anchor) {
 .note-row:last-child { border-bottom: 0; }
 /* 「按 agent」侧栏仍在用 */
 .note-author {
-  color: #fff; font-size: 10px; font-weight: 600;
+  color: #fbfaf6; font-size: 10px; font-weight: 600;
   border-radius: 999px; padding: 2px 8px; flex: none;
 }
 .note-replies { margin: 8px 0 -11px 16px; border-left: 2px solid var(--border); }

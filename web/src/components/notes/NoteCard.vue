@@ -89,7 +89,7 @@ async function toggleHistory() {
   padding: 2px 8px;
   font-size: 10px;
   font-weight: 600;
-  color: #fff;
+  color: #fbfaf6;
   line-height: 1.5;
 }
 .kind { flex: none; font-size: 10px; color: var(--muted); }

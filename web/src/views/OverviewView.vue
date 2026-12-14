@@ -728,7 +728,7 @@ function openDoc(docId, tab = 'quality') {
 .judgment-body { margin: 4px 0 0; font-size: 11.5px; line-height: 1.65; }
 
 .who {
-  color: #fff;
+  color: #fbfaf6;
   font-size: 9.5px;
   font-weight: 600;
   border-radius: 999px;

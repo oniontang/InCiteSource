@@ -197,7 +197,7 @@ function openChunkPage(chunk) {
               :alt="resource.title"
               loading="lazy"
             >
-            <img v-else :src="`data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'360\' height=\'200\'><rect width=\'360\' height=\'200\' fill=\'#f8fafc\'/><text x=\'20\' y=\'100\' font-family=\'sans-serif\' font-size=\'14\' fill=\'#9aa1ac\'>' + (resource.type === 'table' ? '表格 · 无预览' : '图片缺失') + '</text></svg>')}`" :alt="resource.title">
+            <img v-else :src="`data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'360\' height=\'200\'><rect width=\'360\' height=\'200\' fill=\'#f7f4ed\'/><text x=\'20\' y=\'100\' font-family=\'sans-serif\' font-size=\'14\' fill=\'#6f756b\'>' + (resource.type === 'table' ? '表格 · 无预览' : '图片缺失') + '</text></svg>')}`" :alt="resource.title">
             <span class="resource-thumb-title">{{ resource.title || resource.id }}</span>
             <span class="resource-thumb-meta">{{ resource.pageLabel }} · {{ resource.meta }}</span>
           </button>

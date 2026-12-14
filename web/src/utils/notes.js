@@ -45,9 +45,10 @@ export function groupReplies(notes) {
   return { roots, repliesByParent }
 }
 
-// 作者徽标一律配白字，所以调色板必须是深色系、且不跟随主题：
-// 用 var(--accent) 的话，暗色主题下会变成浅蓝 #6ea0ff，白字读不清。
-const AUTHOR_PALETTE = ['#2563eb', '#0d9488', '#8b5cf6', '#b45309', '#be185d']
+// 作者徽标一律配浅字，所以调色板必须是深色系、且不跟随主题：
+// 用 var(--accent) 的话，暗色主题下会变成浅绿 #68c48c，浅字读不清。
+// 取值与档案室配色同族：松绿 / 深青 / 砖红 / 赭黄 / 紫檀。
+const AUTHOR_PALETTE = ['#2f6b4f', '#176c6b', '#9c4a38', '#8a5a12', '#7b3f5e']
 
 /** Deterministic badge color per author name. */
 export function authorColor(name) {

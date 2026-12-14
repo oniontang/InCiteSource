@@ -17,30 +17,30 @@
   --ctl-h: 28px;
   --ctl-h-lg: 32px;
 
-  /* 控件圆角：magpie 的 6/7px，比现有 --radius-sm 略大一点，更“按钮” */
-  --ctl-radius: 7px;
+  /* 控件圆角：与全局 --radius-sm 对齐，避免同一页出现 7/8 两种圆角 */
+  --ctl-radius: 8px;
 
   /* 输入类控件的聚焦光环：跟着边框一起出现，不参与布局 */
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 
   /* 静默表面上的控件底：比 surface 深一档，hover 再深一档 */
   --pill: var(--surface-2);
   --pill-hover: var(--surface-3);
-  --pill-line: color-mix(in srgb, var(--border) 70%, transparent);
+  --pill-line: color-mix(in srgb, var(--border) 78%, transparent);
 
   /* 分段开关：轨道比滑块深一档，滑块才浮得起来。
      两者必须来自不同变量，否则暗色下会撞成同一个颜色。 */
   --seg-track: var(--surface-3);
   --seg-thumb: var(--surface);
-  --seg-thumb-edge: 0 1px 2px rgba(20, 22, 30, .14), 0 0 0 .5px rgba(20, 22, 30, .08);
+  --seg-thumb-edge: 0 1px 2px rgba(30, 38, 28, .14), 0 0 0 .5px rgba(30, 38, 28, .08);
 }
 
 [data-theme="dark"] {
   --pill: var(--surface-3);
-  --pill-hover: color-mix(in srgb, var(--surface-3) 72%, #fff 8%);
+  --pill-hover: color-mix(in srgb, var(--surface-3) 78%, #fff 8%);
   --pill-line: color-mix(in srgb, var(--border) 90%, transparent);
 
-  --seg-track: rgba(255, 255, 255, .04);
+  --seg-track: rgba(255, 255, 255, .045);
   --seg-thumb: rgba(255, 255, 255, .14);
   --seg-thumb-edge: inset 0 .5px 0 rgba(255, 255, 255, .08), 0 1px 2px rgba(0, 0, 0, .3);
 }

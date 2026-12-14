@@ -1,0 +1,20 @@
+{
+  "builds": [
+    {
+      "date": "2026-12-14",
+      "surface": "InCiteSource web app (Vue 3 SPA, all views)",
+      "register": "product",
+      "axes": {
+        "A_palette": "warm-paper + forest-ink (accent #2f6b4f, page #f3f0e9)",
+        "B_type": "serif titles / sans body",
+        "C_layout": "dark-rail shell + continuous paper content",
+        "D_engine": "none",
+        "E_material": "archive paper, hairline borders, whisper shadow"
+      },
+      "soul": 6,
+      "spectacle": 2,
+      "density": 8,
+      "note": "Replaces the generic white-surface + #2563eb blue admin skin."
+    }
+  ]
+}

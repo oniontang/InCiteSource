@@ -51,6 +51,5 @@ const clickable = computed(() => props.as === 'button')
 
 .clickable { cursor: pointer; }
 .clickable:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--pill-line)); color: var(--accent); }
-.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-[data-theme="dark"] .active { color: #0f1115; }
+.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 </style>

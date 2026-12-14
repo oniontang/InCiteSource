@@ -1285,8 +1285,7 @@ onBeforeUnmount(() => {
 .trace-answer { margin-top: 3px; font-size: 13px; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; }
 .trace-badge { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 10.5px; }
 .cite-ref { display: inline; margin: 0 1px; padding: 0 3px; border: 0; border-radius: 3px; background: var(--accent-soft); color: var(--accent); font-family: var(--mono); font-size: 10.5px; line-height: 1.3; vertical-align: 1px; }
-.cite-ref:hover, .cite-ref.active { background: var(--accent); color: #fff; }
-[data-theme="dark"] .cite-ref.active { color: #0f1115; }
+.cite-ref:hover, .cite-ref.active { background: var(--accent); color: var(--on-accent); }
 
 .inspector-block { padding: 12px 14px; border-bottom: 1px solid var(--border); }
 .inspector-block:last-child { border-bottom: 0; }
