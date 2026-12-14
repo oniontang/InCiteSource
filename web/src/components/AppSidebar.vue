@@ -37,7 +37,7 @@ const activeId = computed(() => {
   <aside class="sidebar" :class="{ collapsed: ui.sidebarCollapsed }">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7"/><path d="M9 11h14M9 16h10M9 21h14"/></svg>
+        <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7"/><path d="M12.2 8.5H10.1C8.9 8.5 8 9.4 8 10.6V21.4C8 22.6 8.9 23.5 10.1 23.5H12.2"/><path d="M19.8 8.5H21.9C23.1 8.5 24 9.4 24 10.6V21.4C24 22.6 23.1 23.5 21.9 23.5H19.8"/><path d="M20.8 16H13.6"/><path d="M17.2 12.9 13.6 16 17.2 19.1"/></svg>
       </div>
       <div class="brand-copy">
         <h1>InCiteSource</h1>

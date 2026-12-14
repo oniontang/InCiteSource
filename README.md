@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo-256.png" width="72" height="72" alt="InCiteSource logo" />
+</p>
+
 # InCiteSource
 
 > **InCiteSource 虚实未来 -【引据回源】**
