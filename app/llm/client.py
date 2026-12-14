@@ -5,8 +5,8 @@ verify/fix helpers in ``app/ingest/llm_toc.py``. Everything goes through
 ``llm_complete`` / ``llm_available`` / ``extract_json``; no other module
 talks to an LLM endpoint directly.
 
-``extract_json`` is ported from PageIndex (VectifyAI/PageIndex, MIT),
-``pageindex/utils.py::extract_json`` — see vendor/pageindex/NOTICE.md.
+``extract_json`` 负责从模型回复里取出 JSON 负载：去掉 Markdown 围栏、
+丢弃前后散文、容忍尾逗号，实现见本文件末尾。
 
 No API key configured means every LLM feature is off: callers check
 ``llm_available`` first and fall back to the rule-based path.
@@ -429,10 +429,9 @@ def _log_call(
 def extract_json(content: str) -> Any:
     """Parse the JSON object/array out of an LLM response.
 
-    Ported from PageIndex ``utils.py::extract_json``: strip ```json fences,
-    normalize whitespace, parse; on failure retry after removing trailing
-    commas. Raises ValueError instead of returning {} so callers can
-    distinguish garbage from an empty list.
+    依次尝试：去掉 ```json 围栏、压缩空白、截取最外层括号区间、解析；
+    解析失败再删掉对象/数组尾逗号重试一次。失败抛 ``ValueError`` 而不是
+    返回 ``{}``，这样调用方能区分"模型返回空结果"和"返回了垃圾"。
     """
     text = content.strip()
     start_idx = text.find("```json")

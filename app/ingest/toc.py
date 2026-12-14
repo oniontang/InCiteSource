@@ -3,12 +3,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from vendor.pageindex.flash.embedded_toc import bookmarks_to_structure, validate_bookmarks
-from vendor.pageindex.page_index_md import (
-    build_tree_from_nodes,
-    extract_node_text_content,
-    extract_nodes_from_markdown,
-)
+from .markdown_tree import attach_text, nest_headings, scan_headings
+from .outline import build_outline_tree, validate_outline
 
 from ..config import Settings, get_settings
 from ..ocr.models import OcrPage, ParsedDocument
@@ -212,8 +208,8 @@ def _convert_page_tree(
 def _fix_page_ranges(nodes: list[TocNodeData], n_pages: int) -> list[TocNodeData]:
     """Recompute end pages from pre-order TOC order.
 
-    PageIndex's bookmark finalizer uses the next node's start as the end
-    boundary, which overlaps by one page once converted to inclusive ranges.
+    书签树给出的结束页是"下一节的起始页"，换成闭区间后天然会与下一节重叠
+    一页；这里按先序重新推算，避免父节点错误覆盖后续章节。
     Nodes without a located page keep ``None`` (e.g. appendices listed in a
     master TOC but absent from the PDF); they are skipped as boundaries.
     """
@@ -276,8 +272,8 @@ def _from_bookmarks(
         {"title": b.title, "level": b.level, "page": b.page_index + 1}
         for b in source
     ]
-    entries = validate_bookmarks(entries, parsed.page_count)
-    roots = bookmarks_to_structure(entries, parsed.page_count)
+    entries = validate_outline(entries, parsed.page_count)
+    roots = build_outline_tree(entries, parsed.page_count)
     nodes = _convert_page_tree(
         doc_id, roots, parsed.page_count, "bookmark", 1.0
     )
@@ -474,11 +470,11 @@ def _from_printed_toc(doc_id: str, parsed: ParsedDocument) -> list[TocNodeData]:
 
 def _from_markdown(doc_id: str, parsed: ParsedDocument) -> list[TocNodeData]:
     markdown, line_to_page = _blocks_to_markdown(parsed.pages)
-    node_list, markdown_lines = extract_nodes_from_markdown(markdown)
+    node_list, markdown_lines = scan_headings(markdown)
     if not node_list:
         return []
-    nodes = extract_node_text_content(node_list, markdown_lines)
-    roots = build_tree_from_nodes(nodes)
+    nodes = attach_text(node_list, markdown_lines)
+    roots = nest_headings(nodes)
     last_page = max(parsed.page_count - 1, 0)
 
     def walk(
@@ -521,7 +517,7 @@ def _from_markdown(doc_id: str, parsed: ParsedDocument) -> list[TocNodeData]:
                     heading_path=path,
                     page_start=start,
                     page_end=min(end, last_page),
-                    source="pageindex_md",
+                    source="markdown",
                     confidence=0.7,
                 )
             )
@@ -864,7 +860,7 @@ def _build_toc_channels(
 
     nodes = _from_markdown(doc_id, parsed)
     if nodes:
-        _trace_channel(trace, "pageindex_md")
+        _trace_channel(trace, "markdown")
         return nodes
 
     if bookmarks:

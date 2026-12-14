@@ -209,7 +209,7 @@ def test_malformed_prompt_falls_back_to_shipped_text(monkeypatch):
     llm_toc.detect_toc_pages_llm(["page-body"], settings)
 
     assert "page-body" in captured[0]
-    assert "table of content" in captured[0]
+    assert "目录页" in captured[0]
 
 
 def test_disabled_gangmu_short_circuits_the_llm_path():

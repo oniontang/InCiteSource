@@ -60,10 +60,9 @@ _APPENDIX_SUBSECTION = re.compile(r"^([A-Z])\.\d+")
 def _synthesize_appendix_roots(bookmarks: list[Bookmark]) -> list[Bookmark]:
     """Add an ``附录A`` root when the outline only has ``A.1``, ``A.2``...
 
-    Word-exported outlines sometimes bookmark the appendix subsections but
-    not the ``附录 A`` heading (its text is split from the letter). Without a
-    root, PageIndex attaches A.x to the previous chapter, so chapter 7's
-    page range swallows the appendices.
+    Word 导出的书签有时只标了 ``A.1``、``A.2`` 等子节，漏掉 ``附录 A`` 这级
+    标题（标题文字与字母被拆开）。缺少根节点时，A.x 会被挂到上一章下面，
+    导致上一章的页码范围把附录一起吞掉——这里补一个合成根节点。
     """
     existing = {
         bookmark.heading_num

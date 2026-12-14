@@ -4,11 +4,7 @@ import re
 from dataclasses import dataclass
 from statistics import median
 
-from vendor.pageindex.flash.embedded_toc import (
-    _normalize_title,
-    _roman_to_arabic,
-    _similarity,
-)
+from .outline import normalize_title, roman_to_int, title_similarity
 
 from ..identifiers import is_bare_designation
 from ..ocr.models import OcrBlock, OcrPage, ParsedDocument
@@ -169,7 +165,7 @@ def _printed_value(value: str) -> int | None:
         return int(normalized)
     if _ROMAN.fullmatch(normalized):
         try:
-            return int(_roman_to_arabic(normalized.lower()))
+            return int(roman_to_int(normalized.lower()))
         except KeyError:
             return None
     return None
@@ -410,13 +406,13 @@ def _body_headings(
 
 
 def _best_heading_score(entry_title: str, heading_title: str) -> float:
-    a = _normalize_title(entry_title)
-    b = _normalize_title(heading_title)
+    a = normalize_title(entry_title)
+    b = normalize_title(heading_title)
     if not a or not b:
         return 0.0
     if a == b or a in b or b in a:
         return 1.0
-    return _similarity(a, b)
+    return title_similarity(a, b)
 
 
 def _chapter_local_page(
@@ -702,7 +698,7 @@ def _repair_heading_numbers(
 
 def _entry_title_key(entry: TocEntry) -> str:
     parsed = parse_heading(entry.title)
-    return _normalize_title(parsed[1] if parsed else entry.title)
+    return normalize_title(parsed[1] if parsed else entry.title)
 
 
 def _title_similarity(left: str, right: str) -> float:
@@ -716,7 +712,7 @@ def _title_similarity(left: str, right: str) -> float:
     if not left or not right:
         return 0.0
     overlap = len(set(left) & set(right)) / min(len(set(left)), len(set(right)))
-    return max(_similarity(left, right), overlap)
+    return max(title_similarity(left, right), overlap)
 
 
 def _same_section(left: TocEntry, right: TocEntry) -> bool:
@@ -1012,7 +1008,7 @@ def detect_printed_toc(parsed: ParsedDocument) -> PrintedToc | None:
             continue
         if level <= 1:
             continue
-        key = (_normalize_title(bookmark.title), bookmark.page_index)
+        key = (normalize_title(bookmark.title), bookmark.page_index)
         if key in seen_bookmark_keys:
             continue
         seen_bookmark_keys.add(key)
@@ -1057,7 +1053,7 @@ def detect_printed_toc(parsed: ParsedDocument) -> PrintedToc | None:
     for position, entry in enumerate(mapped):
         entry.order = position
     for entry in sorted(mapped, key=lambda e: e.order):
-        key = (_normalize_title(entry.title), entry.page_index or 0)
+        key = (normalize_title(entry.title), entry.page_index or 0)
         if key in seen:
             continue
         seen.add(key)

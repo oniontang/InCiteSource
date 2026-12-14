@@ -1,18 +1,12 @@
-"""LLM-assisted printed-TOC parsing, ported from PageIndex Classic.
+"""LLM 辅助的印刷目录解析。
 
-This module ports the prompt text and control flow of these PageIndex
-(VectifyAI/PageIndex, MIT) functions from ``pageindex/page_index_classic.py``:
+四步流水：判定目录页 → 目录页文本转结构化条目 → 抽样核对条目页码 →
+定位并修正错误条目。每一步都可单独跳过，任何一步失败只退回规则通道，
+不会中断入库。
 
-- ``toc_detector_single_page`` (per-page "is this a TOC page" detection)
-- ``find_toc_pages`` (the run logic: stop at the first non-TOC page)
-
-as part of the LLM TOC proposal layer consumed by ``app.ingest.toc``.
-Attribution details in ``vendor/pageindex/NOTICE.md``.
-
-Every function here degrades gracefully: an LLM failure is surfaced to the
-caller (usually by returning no results / None), and ``build_toc`` falls
-back to the rule-based path. No LLM call is made unless the caller checks
-``llm_available`` first.
+所有函数都做优雅降级：未配置模型或调用失败时返回空结果，由
+``app.ingest.toc.build_toc`` 走确定性路径。调用方在调用前应先判断
+``llm_available``，避免无谓的重试。
 """
 
 from __future__ import annotations
@@ -133,9 +127,8 @@ def _page_body(page) -> str:
 def page_texts_for_llm(parsed: ParsedDocument) -> list[str]:
     """1-based page texts wrapped in ``<physical_index_N>`` markers.
 
-    Index i of the returned list is physical page i+1, matching the PageIndex
-    prompt convention so extracted ``<physical_index_X>`` answers convert as
-    ``0-based = X - 1``. OCR noise is cleaned with ``normalize_text`` first.
+    列表下标 i 对应物理页 i+1；模型按 ``<physical_index_X>`` 回答，换算成
+    0-based 即 ``X - 1``。文本先经 ``normalize_text`` 清洗 OCR 噪声。
     """
     texts: list[str] = []
     for page in parsed.pages:
@@ -146,19 +139,19 @@ def page_texts_for_llm(parsed: ParsedDocument) -> list[str]:
 
 
 _TOC_DETECT_PROMPT = """
-Your job is to detect if there is a table of content provided in the given text.
+下面是一页文档的文本，请判断这一页是否是目录页。
 
-Given text:
+页面文本：
 {content}
 
-return the following JSON format:
-{{
-    "thinking": <why do you think there is a table of content in the given text>
-    "toc_detected": "<yes or no>",
-}}
+判断时注意：摘要、图表清单、符号说明、术语表都不算目录。
 
-Directly return the final JSON structure. Do not output anything else.
-Please note: abstract,summary, notation list, figure list, table list, etc. are not table of contents."""
+只返回如下 JSON，不要输出 JSON 以外的内容：
+{{
+    "thinking": "<判断依据，一句话即可>",
+    "toc_detected": "<yes 或 no>"
+}}
+"""
 
 
 def detect_toc_pages_llm(
@@ -200,28 +193,29 @@ def detect_toc_pages_llm(
     return found
 
 
-# --- TOC entry extraction (PageIndex toc_transformer port) ---
+# --- 目录条目抽取 ---
 
 _TOC_TRANSFORM_PROMPT = """
-You are given a table of contents, Your job is to transform the whole table of content into a JSON format included table_of_contents.
+你会收到一份文档目录页的文本，请把整份目录转换成 JSON，放在 table_of_contents 键下。
 
-structure is the numeric system which represents the index of the hierarchy section in the table of contents. For example, the first section has structure index 1, the first subsection has structure index 1.1, the second subsection has structure index 1.2, etc. Unnumbered entries (前言, 附录, Annex A, ...) have structure None.
+structure 表示条目在层级中的编号：一级条目写 "1"，它的第一小节写 "1.1"，第二小节写 "1.2"，依次类推。
+没有编号的条目（前言、附录、Annex A 等）structure 填 null。
 
-page is the printed page number shown at the end of the entry (an Arabic number, a Roman numeral, or a chapter-local label like "14-2"), or None when the entry shows no page number.
+page 是条目末尾印刷的页码，可能是阿拉伯数字、罗马数字，或 "14-2" 这类章内页码。
+条目没有印刷页码时填 null，不要根据上下文推测。
 
-The response should be in the following JSON format:
+输出格式：
 {
 "table_of_contents": [
     {
-        "structure": <structure index, "x.x.x" or None> (string),
-        "title": <title of the section>,
-        "page": <page number or None>,
-    },
-    ...
-    ],
+        "structure": <编号字符串或 null>,
+        "title": <条目标题>,
+        "page": <页码或 null>
+    }
+]
 }
-You should transform the full table of contents in one go.
-Directly return the final JSON structure, do not output anything else. """
+
+一次输出完整目录，不要省略中间条目，不要输出 JSON 以外的内容。"""
 
 # Dot leaders: 5+ consecutive dots (fullwidth or halfwidth, possibly
 # space-separated) between a title and its page number.
@@ -269,9 +263,8 @@ def extract_toc_entries_llm(
 ) -> list[TocEntry]:
     """Transform printed-TOC page text into TocEntry list (evidence="llm").
 
-    Ported from PageIndex ``toc_transformer``: one call turns the whole TOC
-    into structured JSON. Entries with an invalid or out-of-range printed
-    page keep ``printed_page=None`` (never guessed).
+    一次调用把整份目录转成结构化 JSON。印刷页码非法或越界的条目保留
+    ``printed_page=None``，不做推测。
     """
     content = "\n".join(_normalize_toc_text(text) for text in toc_page_texts)
     prompt = (
@@ -321,35 +314,34 @@ def extract_toc_entries_llm(
     return entries
 
 
-# --- Verify + fix loop (PageIndex verify_toc / fix_incorrect_toc port) ---
+# --- 校验与修正循环 ---
 
 _VERIFY_PROMPT = """
-Your job is to check if the given section appears or starts in the given page_text.
+请判断给定章节是否出现在下面这一页文本中：标题出现在本页，或者该节从本页开始，都算出现。
 
-Note: do fuzzy matching, ignore any space inconsistency in the page_text.
-
-The given section title is {title}.
-The given page_text is:
+章节标题：{title}
+本页文本：
 {page_text}
 
-Reply format:
+比较时忽略空格与全半角差异，允许模糊匹配。
+
+只返回如下 JSON，不要输出 JSON 以外的内容：
 {{
-    "thinking": <why do you think the section appears or starts in the page_text>
-    "answer": "yes or no" (yes if the section appears or starts in the page_text, no otherwise)
+    "thinking": "<判断依据>",
+    "answer": "<yes 或 no>"
 }}
-Directly return the final JSON structure. Do not output anything else."""
+"""
 
 _FIX_PROMPT = """
-You are given a section title and several pages of a document, your job is to find the physical index of the start page of the section in the partial document.
+下面给出一个章节标题，以及文档中连续若干页的文本。每页用 <physical_index_X> 与 </physical_index_X>
+标出它的物理页序 X。请找出该章节正文开始的那一页。
 
-The provided pages contains tags like <physical_index_X> and </physical_index_X> to indicate the physical location of the page X.
-
-Reply in a JSON format:
+只返回如下 JSON，不要输出 JSON 以外的内容：
 {{
-    "thinking": <explain which page, started and closed by <physical_index_X>, contains the start of this section>,
-    "physical_index": "<physical_index_X>" (keep the format)
+    "thinking": "<说明哪一页包含该节开头>",
+    "physical_index": "<physical_index_X>"
 }}
-Directly return the final JSON structure. Do not output anything else."""
+physical_index 必须保持 <physical_index_X> 的写法。"""
 
 _VERIFY_SAMPLE_CAP = 10
 _FIX_MAX_ATTEMPTS = 2
@@ -368,11 +360,9 @@ def verify_entries_llm(
 ) -> list[int]:
     """Indices of entries whose title is not on their claimed page.
 
-    Ported from PageIndex ``verify_toc`` / ``check_title_appearance``:
-    each sampled entry gets one LLM call over its claimed page. Entries
-    without a mapped page are skipped (nothing to verify). Unparseable
-    answers count as "no" (suspicious). ``sample`` defaults to the 纲目
-    config, then to ``_VERIFY_SAMPLE_CAP``.
+    每个被抽中的条目单独调用一次模型，把标题和它声称所在的页交给模型判断。
+    没有映射页码的条目跳过；答案无法解析时按"否"处理（可疑）。``sample``
+    默认取纲目配置，再退回 ``_VERIFY_SAMPLE_CAP``。
     """
     effective_sample = (
         sample
@@ -422,8 +412,8 @@ def _fix_window(
 ) -> dict[int, tuple[int, int]]:
     """For each bad entry, the (start, end) 0-based page window to search.
 
-    Bounded by the nearest neighbours that hold a mapped page — the same
-    neighbourhood rule PageIndex's ``fix_incorrect_toc`` uses.
+    页窗由左右最近的"已定位"邻居夹住：修正只在邻居之间搜索，避免把条目
+    拉到无关章节。
     """
     windows: dict[int, tuple[int, int]] = {}
     for index in bad_indices:
@@ -437,10 +427,8 @@ def _fix_window(
             if entries[other].page_index is not None:
                 next_page = entries[other].page_index
                 break
-        # No later mapped neighbour (trailing sections, appendices) and no
-        # earlier one either: extend to the full remaining range, like
-        # PageIndex's fix_incorrect_toc does with end_index — a one-page
-        # window makes trailing sections systematically unfixable.
+        # 尾部章节（附录等）没有后续已定位邻居：页窗直接放到文档末尾，
+        # 只留一页窗口会让尾部条目系统性地无法修正。
         if next_page >= 0:
             end = next_page
         elif window_end_hint is not None:
@@ -462,12 +450,10 @@ def fix_entries_llm(
 ) -> list[TocEntry]:
     """Return a new list with bad entries re-located, or left unplaced.
 
-    Ported from PageIndex ``single_toc_item_index_fixer``: the entry title
-    plus the window pages go to the LLM, which answers with a
-    ``<physical_index_X>`` marker. An answer outside the window, or any
-    failure after ``max_attempts``, leaves the entry unplaced
-    (``page_index=None``) — never guessed. ``max_attempts`` defaults to the
-    纲目 config, then to ``_FIX_MAX_ATTEMPTS``.
+    把条目标题和候选页窗一起交给模型，模型用 ``<physical_index_X>`` 标记作答。
+    答案落在页窗之外，或重试 ``max_attempts`` 次仍失败，就把该条目标记为未定位
+    （``page_index=None``），不做猜测。``max_attempts`` 默认取纲目配置，
+    再退回 ``_FIX_MAX_ATTEMPTS``。
     """
     effective_attempts = (
         max_attempts
@@ -560,13 +546,13 @@ def detect_printed_toc_llm(
     the cache but the usage view still shows which document paid.
     """
     from ..llm.client import LLMError
+    from .outline import normalize_title
     from .printed_toc import (
         PrintedToc,
         _chapter_keys,
         _collect_toc_pages,
         _dedupe_entries,
         _map_entries,
-        _normalize_title,
         toc_page_indices as rule_toc_page_indices,
     )
 
@@ -661,7 +647,7 @@ def detect_printed_toc_llm(
         for position, entry in enumerate(mapped):
             entry.order = position
         for entry in sorted(mapped, key=lambda e: e.order):
-            key = (_normalize_title(entry.title), entry.page_index or 0)
+            key = (normalize_title(entry.title), entry.page_index or 0)
             if key in seen:
                 continue
             seen.add(key)

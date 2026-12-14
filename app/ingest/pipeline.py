@@ -20,7 +20,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from vendor.pageindex.flash.embedded_toc import read_bookmarks as read_pdf_bookmarks_impl
+from .outline import read_pdf_outline as read_pdf_bookmarks_impl
 
 from ..config import Settings, get_settings
 from ..db import session_factory

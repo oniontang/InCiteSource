@@ -305,7 +305,7 @@ def test_unnumbered_series_toc_is_not_used_as_document_toc():
         metadata={},
     )
     nodes = build_toc("d1", parsed)
-    assert nodes[0].source == "pageindex_md"
+    assert nodes[0].source == "markdown"
     assert [node.title for node in nodes] == ["1 引言", "1.1 范围"]
     assert all("GJB4" not in node.title for node in nodes)
 

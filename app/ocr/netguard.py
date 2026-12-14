@@ -58,7 +58,7 @@ def is_obviously_private_url(url: str) -> bool:
     """True when the URL names a loopback/private address *literally*.
 
     Synchronous and DNS-free, for call sites that must not pay a lookup
-    (image downloads from vendor responses). It catches
+    (image downloads from provider responses). It catches
     ``http://127.0.0.1:8080`` and ``http://169.254.169.254/...`` but not an
     internal hostname; :func:`assert_public_url` is the stronger check.
     """

@@ -43,7 +43,7 @@ def test_build_toc_from_ocr_paragraph_titles():
     nodes = build_toc("d1", parsed)
     assert [n.title for n in nodes] == ["1 范围", "1.1 目的", "2 试验条件"]
     assert [n.level for n in nodes] == [1, 2, 1]
-    assert nodes[0].source == "pageindex_md"
+    assert nodes[0].source == "markdown"
 
 
 def test_build_toc_merges_split_number_and_title():
@@ -118,7 +118,7 @@ def test_single_bookmark_falls_back_to_ocr_titles():
         metadata={},
     )
     nodes = build_toc("d1", parsed)
-    assert nodes[0].source == "pageindex_md"
+    assert nodes[0].source == "markdown"
 
 
 def test_same_page_bookmark_children_stay_under_their_parent():

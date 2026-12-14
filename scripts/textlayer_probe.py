@@ -23,7 +23,7 @@ from app.ingest.chunker import chunk_document  # noqa: E402
 from app.ingest.heading import parse_heading  # noqa: E402
 from app.ingest.toc import build_toc, validate_toc  # noqa: E402
 from app.ocr.models import Bookmark, OcrBlock, OcrPage, ParsedDocument  # noqa: E402
-from vendor.pageindex.flash.embedded_toc import read_bookmarks  # noqa: E402
+from app.ingest.outline import read_pdf_outline as read_bookmarks  # noqa: E402
 
 PAGE_NUM = re.compile(
     r"^(?:\d+(?:[-－–—−]\d+)?|[ivxlcdmIVXLCDMⅠ-ⅿ]+)$"

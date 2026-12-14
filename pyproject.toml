@@ -47,7 +47,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["app*", "vendor*"]
+include = ["app*"]
 
 [tool.setuptools.package-data]
 app = [

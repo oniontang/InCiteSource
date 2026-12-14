@@ -120,7 +120,7 @@ const LLM_OUTCOME = {
 
 const CHANNEL = {
   toc_page: '印刷目录页',
-  pageindex_md: 'OCR 标题',
+  markdown: 'OCR 标题',
   bookmark: 'PDF 书签',
   printed_toc: '印刷目录页（规则）',
   printed_toc_llm: '印刷目录页（LLM）',

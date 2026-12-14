@@ -269,7 +269,7 @@ def _pack_run(run: list[Chunk], max_chars: int, emit) -> None:
 def plan_page_range_fixes(nodes: list[TocNode]) -> list[dict]:
     """Parents must span their subtree (§7.3).
 
-    ``pageindex_md`` gives 81–92% of nodes ``page_start == page_end``; a
+    Markdown 通道给出的节点中，八成以上 ``page_start == page_end``；一个
     parent that claims one page while its children span ten is provably
     wrong without reading the text. Only parents are widened; a leaf that
     looks short may genuinely be a short section, so it is left alone.

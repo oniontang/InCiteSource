@@ -18,7 +18,7 @@ import pypdfium2 as pdfium
 from app.ingest.bookmarks import filter_bookmarks
 from app.ingest.toc import build_toc
 from app.ocr.models import Bookmark, OcrBlock, OcrPage, ParsedDocument
-from vendor.pageindex.flash.embedded_toc import read_bookmarks
+from app.ingest.outline import read_pdf_outline as read_bookmarks
 
 PAGE_NUM = re.compile(r"^(?:\d+(?:[-－–—−]\d+)?|[ivxlcdmIVXLCDM]+)$")
 
