@@ -279,7 +279,7 @@ def _from_bookmarks(
     )
     # An authored outline often titles entries without the number printed
     # in the body ("Introduction" vs "1 Introduction"). The text layer
-    # recovered those numbers upstream (pipeline._enrich_outline); keep them
+    # recovered those numbers upstream (parsing._enrich_outline); keep them
     # on the node so section-number lookup and chunk matching can use them.
     numbers = {
         "".join((b.title or "").split()).lower(): b.heading_num
@@ -755,7 +755,7 @@ def build_toc(
 
 def anchor_nodes(doc_id: str, nodes: list[TocNodeData]) -> list[TocNodeData]:
     """Rewrite ``node_id`` / ``parent_id`` to content anchors, in place."""
-    from ..curation.identity import assign_anchored_ids
+    from ..node_identity import assign_anchored_ids
 
     mapping = dict(zip((node.node_id for node in nodes), assign_anchored_ids(doc_id, nodes)))
     for node in nodes:

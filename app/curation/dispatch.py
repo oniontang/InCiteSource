@@ -241,7 +241,7 @@ class Dispatcher:
         writes the order (a ``tasks`` row of kind ``gangmu-review``) and a
         hand-off note; it changes no content.
         """
-        from ..index.activity import task_create
+        from app.activity.tasks import task_create
         from ..ingest.toc_review import GANGMU_TASK_KIND, GANGMU_TASK_PREFIX
         from ..models import AgentNote, TocNode
         from sqlalchemy import select

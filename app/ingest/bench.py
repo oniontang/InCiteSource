@@ -134,7 +134,7 @@ async def _parse_with(
         if parsed is None:
             raise ValueError("该 PDF 没有可用文本层（需要 OCR）")
         if not parsed.bookmarks:
-            from .pipeline import read_pdf_bookmarks
+            from .parsing import read_pdf_bookmarks
 
             parsed.bookmarks = read_pdf_bookmarks(Path(doc.file_path))
         return parsed

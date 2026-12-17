@@ -57,3 +57,22 @@ async def test_init_db_backfills_doc_type_from_filename(tmp_path):
         ).scalar_one()
     assert doc_type == "csv"
     await engine.dispose()
+
+
+async def test_open_database_disposes_on_failed_initialization(tmp_path, monkeypatch):
+    from app import db
+
+    captured = {}
+
+    async def interrupted(engine):
+        captured["engine"] = engine
+        captured["pool"] = engine.pool
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+        raise RuntimeError("startup interrupted")
+
+    monkeypatch.setattr(db, "init_db", interrupted)
+    with pytest.raises(RuntimeError, match="startup interrupted"):
+        async with db.open_database(tmp_path / "failed.db"):
+            pytest.fail("database should not be exposed before initialization")
+    assert captured["engine"].pool is not captured["pool"]

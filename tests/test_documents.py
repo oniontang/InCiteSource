@@ -227,7 +227,7 @@ async def test_mcp_search_tool(tmp_path, monkeypatch):
         incite_db_path=tmp_path / "incite.db",
         incite_data_dir=tmp_path / "data",
     )
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: settings)
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: settings)
 
     result = await mcp_server.server.call_tool(
         "search", {"query": "范围", "top_k": 2}

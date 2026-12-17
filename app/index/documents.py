@@ -132,7 +132,7 @@ async def _toc_title_doc_ids(
     in all of their summaries. A heading actually titled with that topic
     does not.
     """
-    from .fts import seg_query  # noqa: PLC0415  # keep import light
+    from .terms import seg_query  # noqa: PLC0415  # keep import light
 
     terms = [term for term in seg_query(query) if len(term) >= 2]
     if not terms:
@@ -163,7 +163,7 @@ async def ranked_document_ids(
 
     The summary is not a signal (see ``search_doc_ids``).
     """
-    from .fts import search_doc_ids  # noqa: PLC0415  # keep import light
+    from .lexical import search_doc_ids  # noqa: PLC0415  # keep import light
     from .sections import doc_ids_from_query  # noqa: PLC0415
 
     query = (query or "").strip()

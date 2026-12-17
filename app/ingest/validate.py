@@ -15,14 +15,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .pipeline import infer_doc_type
+from .formats import TABLE_SUFFIXES, infer_doc_type
 
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
-
-# Extensions we refuse even though they are otherwise readable: the ingest
-# pipeline has no spreadsheet renderer, so accepting them would only produce
-# a confusing late failure.
-_REJECTED_SUFFIXES = {".xls", ".xlsx", ".csv", ".tsv"}
 
 _IMAGE_PREFIXES = (
     b"\x89PNG\r\n\x1a\n",
@@ -59,7 +54,7 @@ def validate_ingest_file(
         raise ValueError(
             f"文件超过 {max_bytes // (1024 * 1024)} MB 上限：{label}"
         )
-    if suffix in _REJECTED_SUFFIXES:
+    if suffix in TABLE_SUFFIXES:
         raise ValueError(
             "Excel / CSV 上传暂未开放，请先导出为 PDF 或文本后再上传"
         )

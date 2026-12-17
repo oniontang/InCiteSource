@@ -35,7 +35,7 @@ async def env(tmp_path, monkeypatch):
     engine = make_engine(db_path)
     await init_db(engine)
     settings = Settings(incite_db_path=db_path, incite_data_dir=data_dir)
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: settings)
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: settings)
     monkeypatch.setattr(jobs_mod, "get_settings", lambda: settings)
     # The child inherits the parent's env; point it at this temp database.
     monkeypatch.setenv("INCITE_DB_PATH", str(db_path))
@@ -170,12 +170,13 @@ async def test_ingest_paths_reports_per_path_errors(env):
     good = _write_md(env["data_dir"], "good.md")
     bad = env["data_dir"] / "fake.pdf"
     bad.write_bytes(b"nope")
+    missing = env["data_dir"] / "missing.md"
     result = await mcp_server.ingest_paths(
-        paths=[str(good), str(bad)], ctx=_ctx("a", "sess-multi")
+        paths=[str(missing), str(good), str(bad)], ctx=_ctx("a", "sess-multi")
     )
     assert len(result["jobs"]) == 1
-    assert len(result["errors"]) == 1
-    assert result["errors"][0]["path"] == str(bad)
+    assert [error["path"] for error in result["errors"]] == [str(missing), str(bad)]
+    assert "PDF" in result["errors"][1]["error"]
 
 
 @pytest.mark.asyncio

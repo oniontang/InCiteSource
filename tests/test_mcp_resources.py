@@ -150,7 +150,7 @@ def _settings(tmp_path: Path) -> Settings:
 async def _call(monkeypatch, tmp_path, name: str, args: dict):
     from app import mcp_server
 
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: _settings(tmp_path))
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: _settings(tmp_path))
     return await mcp_server.server.call_tool(name, args)
 
 

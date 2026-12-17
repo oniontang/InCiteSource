@@ -196,7 +196,8 @@ async def consume_review_task(
 
     from ..curation.dispatch import Dispatcher
     from ..curation.ops import build_context
-    from ..index.activity import AgentNote, task_get, task_out, task_update
+    from app.models import AgentNote
+    from app.activity.tasks import task_get, task_out, task_update
 
     task = await task_get(db, task_id)
     if task is None:

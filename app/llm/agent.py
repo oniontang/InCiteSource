@@ -188,7 +188,11 @@ async def run_tool_loop(
                 result = await dispatcher.dispatch(name, args)
             except DispatchError as exc:
                 result = {"error": str(exc)}
-            except Exception as exc:  # a tool bug must not kill the loop
+            except Exception as exc:
+                # A failed write may have flushed changes. Let the job owner
+                # roll back instead of feeding partial success to the model.
+                if name in {"propose_ops", "request_toc_rebuild", "apply_proposal"}:
+                    raise
                 result = {"error": f"{type(exc).__name__}: {exc}"}
             if name == "propose_ops" and isinstance(result, dict):
                 applied += int(result.get("applied_ops") or 0)

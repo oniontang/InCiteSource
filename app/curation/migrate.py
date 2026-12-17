@@ -14,7 +14,8 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Chunk, Document, TocNode
-from .identity import assign_anchored_ids, record_aliases, rewrite_references
+from ..node_identity import assign_anchored_ids
+from .identity import record_aliases, rewrite_references
 
 
 def _is_anchored(doc_id: str, node_id: str) -> bool:

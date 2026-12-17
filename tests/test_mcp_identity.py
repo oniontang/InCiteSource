@@ -31,7 +31,7 @@ async def _seed(tmp_path, monkeypatch):
         incite_db_path=tmp_path / "incite.db",
         incite_data_dir=tmp_path / "data",
     )
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: settings)
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: settings)
     return engine
 
 
@@ -172,3 +172,35 @@ async def test_confirm_erratum_rejects_same_session_different_name(tmp_path, mon
                 db, review.id, "bob", True, reviewer_session="session-shared"
             )
     await engine.dispose()
+
+
+@pytest.mark.parametrize(("accepts", "status"), [(True, "confirmed"), (False, "rejected")])
+async def test_mcp_review_updates_proposal_and_rejects_self_review(
+    tmp_path, monkeypatch, accepts, status
+):
+    from sqlalchemy import select
+
+    from app import mcp_server
+    from app.activity.models import Activity, Erratum
+
+    engine = await _seed(tmp_path, monkeypatch)
+    try:
+        author = _ctx("author")
+        proposal = await mcp_server.activity_write(
+            kind="erratum", actor_agent="writer", content="correction", doc_id="d1",
+            ctx=author,
+        )
+        review = dict(
+            kind="review", actor_agent="reviewer", content="verified",
+            reply_to=proposal["id"], accepts=accepts,
+        )
+        with pytest.raises(ValueError, match="self-confirmation"):
+            await mcp_server.activity_write(**review, ctx=author)
+        result = await mcp_server.activity_write(**review, ctx=_ctx("independent"))
+        assert result["erratum"]["status"] == status
+        async with session_factory(engine)() as db:
+            assert (await db.scalar(select(Erratum))).status == status
+            reviews = (await db.scalars(select(Activity).where(Activity.kind == "review"))).all()
+            assert [row.id for row in reviews] == [result["id"]]
+    finally:
+        await engine.dispose()

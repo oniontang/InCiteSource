@@ -71,7 +71,7 @@ def gangmu_defaults() -> dict[str, Any]:
 
 
 def bianxiu_defaults() -> dict[str, Any]:
-    from ..curation import runner
+    from ..curation import policy
 
     return {
         "endpoint": "",
@@ -81,9 +81,9 @@ def bianxiu_defaults() -> dict[str, Any]:
         "timeout": 120,
         "interval": 6,  # hours; 0 = manual only
         "max_calls": 20,
-        "wall_clock": runner.DEFAULT_WALL_CLOCK_MINUTES,
-        "cooldown": runner.COOLDOWN_DAYS,
-        "agent_kinds": list(runner.AGENT_KINDS),
+        "wall_clock": policy.DEFAULT_WALL_CLOCK_MINUTES,
+        "cooldown": policy.COOLDOWN_DAYS,
+        "agent_kinds": list(policy.AGENT_KINDS),
         "prompts": _bianxiu_prompts(),
     }
 
@@ -158,15 +158,15 @@ def validate(name: str, payload: dict) -> dict:
             if value is not None:
                 out[key] = value
         if "agent_kinds" in payload:
-            from ..curation import runner
+            from ..curation import policy
 
             kinds = payload.get("agent_kinds") or []
             if not isinstance(kinds, list):
                 raise ValueError("agent_kinds 必须是列表")
-            unknown = set(kinds) - set(runner.AGENT_KINDS)
+            unknown = set(kinds) - set(policy.AGENT_KINDS)
             if unknown:
                 raise ValueError(f"未知的问题类型：{', '.join(sorted(unknown))}")
-            out["agent_kinds"] = [kind for kind in runner.AGENT_KINDS if kind in kinds]
+            out["agent_kinds"] = [kind for kind in policy.AGENT_KINDS if kind in kinds]
 
     if "prompts" in payload:
         prompts = payload.get("prompts") or {}

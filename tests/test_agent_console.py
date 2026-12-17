@@ -571,15 +571,15 @@ def _patch_mcp_session(
     from app.config import Settings
 
     monkeypatch.setattr(
-        mcp_server,
+        mcp_server.runtime,
         "get_settings",
         lambda: Settings(
             incite_db_path=db_path,
             incite_data_dir=data_dir or db_path.parent,
         ),
     )
-    monkeypatch.setattr(mcp_server, "_session_id", lambda ctx: session_id)
-    monkeypatch.setattr(mcp_server, "_client_name", lambda ctx: client)
+    monkeypatch.setattr(mcp_server.runtime, "_session_id", lambda ctx: session_id)
+    monkeypatch.setattr(mcp_server.runtime, "_client_name", lambda ctx: client)
 
 
 @pytest.mark.asyncio
@@ -740,15 +740,16 @@ async def test_external_duplicate_call_replays_with_note(tmp_path, monkeypatch):
     db_path = await seed(tmp_path)
     _patch_mcp_session(monkeypatch, db_path)
     from app import mcp_server
+    from app.services import search
 
     calls = {"n": 0}
-    original = mcp_server.scoped_search
+    original = search.scoped_search
 
     async def counting(*args, **kwargs):
         calls["n"] += 1
         return await original(*args, **kwargs)
 
-    monkeypatch.setattr(mcp_server, "scoped_search", counting)
+    monkeypatch.setattr(search, "scoped_search", counting)
 
     first = await mcp_server.server.call_tool("search", {"query": "振动"})
     second = await mcp_server.server.call_tool("search", {"query": "振动"})
@@ -788,13 +789,15 @@ async def test_external_failed_call_can_be_retried(tmp_path, monkeypatch):
     from mcp.server.mcpserver.exceptions import ToolError
 
     calls = {"n": 0}
-    original = mcp_server._get_toc
+    from app.mcp import library
+
+    original = library._get_toc
 
     async def counting(*args, **kwargs):
         calls["n"] += 1
         return await original(*args, **kwargs)
 
-    monkeypatch.setattr(mcp_server, "_get_toc", counting)
+    monkeypatch.setattr(library, "_get_toc", counting)
 
     for _ in range(2):
         with pytest.raises(ToolError):
@@ -844,15 +847,16 @@ async def test_external_guard_resets_at_run_boundary(tmp_path, monkeypatch):
     db_path = await seed(tmp_path)
     _patch_mcp_session(monkeypatch, db_path)
     from app import mcp_server
+    from app.services import search
 
     calls = {"n": 0}
-    original = mcp_server.scoped_search
+    original = search.scoped_search
 
     async def counting(*args, **kwargs):
         calls["n"] += 1
         return await original(*args, **kwargs)
 
-    monkeypatch.setattr(mcp_server, "scoped_search", counting)
+    monkeypatch.setattr(search, "scoped_search", counting)
 
     await mcp_server.server.call_tool("search", {"query": "振动"})
     await mcp_server.server.call_tool("run_start", {"question": "新任务"})
@@ -1282,7 +1286,7 @@ async def test_new_connection_from_the_same_client_reuses_the_task(
     from app import mcp_server
 
     await mcp_server.server.call_tool("search", {"query": "振动"})
-    monkeypatch.setattr(mcp_server, "_session_id", lambda ctx: "sess-2")
+    monkeypatch.setattr(mcp_server.runtime, "_session_id", lambda ctx: "sess-2")
     await mcp_server.server.call_tool("search", {"query": "盐雾"})
 
     from app.index.activity import Task
@@ -1427,7 +1431,7 @@ async def test_run_end_accepts_run_id_from_another_connection(tmp_path, monkeypa
         assert run.status == "running"
 
     # Next tool call arrives on a fresh connection.
-    monkeypatch.setattr(mcp_server, "_session_id", lambda ctx: "conn-b")
+    monkeypatch.setattr(mcp_server.runtime, "_session_id", lambda ctx: "conn-b")
     ended = await mcp_server.server.call_tool(
         "run_end", {"status": "done", "answer": "完成", "run_id": run_id}
     )
@@ -1505,7 +1509,7 @@ async def test_note_update_appends_a_revision_from_another_connection(
         note = (await db.execute(select(AgentNote))).scalars().one()
         note_id = note.id
 
-    monkeypatch.setattr(mcp_server, "_session_id", lambda ctx: "conn-b")
+    monkeypatch.setattr(mcp_server.runtime, "_session_id", lambda ctx: "conn-b")
     updated = await mcp_server.server.call_tool(
         "note_update",
         {"note_id": note_id, "body": "政企知识库", "reason": "措辞校准"},

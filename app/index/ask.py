@@ -5,7 +5,8 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Chunk, Document
-from .fts import dedupe_highlight, scoped_search
+from .lexical import dedupe_highlight
+from .search import scoped_search
 from .sections import read_section
 
 

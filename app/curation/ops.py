@@ -132,7 +132,7 @@ class ProposalContext:
         A search hit with ``used=0`` deliberately does NOT count: that says
         "this did not answer my query", not "this text is corrupt".
         """
-        from ..index.activity import Erratum
+        from app.activity.models import Erratum
         from ..models import AgentNote
 
         chunk = await self.db.get(Chunk, chunk_id)
@@ -746,7 +746,7 @@ _ACTIVITY_TABLES = ("agent_notes", "activities", "errata", "usage_log")
 
 
 async def _rebuild_fts(ctx: ProposalContext) -> None:
-    from ..index.fts import index_document
+    from ..index.writer import index_document
 
     await index_document(ctx.db, ctx.doc, await ctx.chunks())
 
@@ -759,7 +759,7 @@ async def _refresh_doc_row(ctx: ProposalContext) -> None:
     doc_fts, so the zero-hit fallback and the document filter kept reading
     the old values.
     """
-    from ..index.fts import index_doc_row
+    from ..index.writer import index_doc_row
 
     await index_doc_row(ctx.db, ctx.doc)
 

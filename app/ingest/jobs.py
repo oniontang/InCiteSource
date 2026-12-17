@@ -350,10 +350,9 @@ def _concurrency() -> int:
 async def claim(engine: AsyncEngine, limit: int | None = None) -> list[IngestJob]:
     """Move up to *limit* queued jobs to ``parsing``, atomically per job.
 
-    The capacity check and the per-row conditional UPDATE share one
-    transaction, and the UPDATE only succeeds while the row is still
-    ``queued``. Two processes calling ``claim`` at once therefore cannot
-    claim the same row, and the sum of their claims cannot exceed the cap.
+    The initial count only sizes the candidate list. Recheck capacity in
+    each conditional UPDATE because another worker can claim different jobs
+    between the count and the candidate query.
     """
     cap = _concurrency()
     take = cap if limit is None else max(0, min(limit, cap))
@@ -361,13 +360,13 @@ async def claim(engine: AsyncEngine, limit: int | None = None) -> list[IngestJob
         return []
     claimed: list[IngestJob] = []
     async with session_factory(engine)() as db:
-        active = (
-            await db.execute(
-                select(text("COUNT(*)"))
-                .select_from(IngestJob)
-                .where(IngestJob.status.in_(("parsing", "indexing")))
-            )
-        ).scalar() or 0
+        active_count = (
+            select(text("COUNT(*)"))
+            .select_from(IngestJob)
+            .where(IngestJob.status.in_(("parsing", "indexing")))
+            .correlate(None)
+        )
+        active = (await db.execute(active_count)).scalar_one()
         free = cap - int(active)
         if free <= 0:
             return []
@@ -387,7 +386,12 @@ async def claim(engine: AsyncEngine, limit: int | None = None) -> list[IngestJob
             now = utcnow_iso()
             result = await db.execute(
                 update(IngestJob)
-                .where(IngestJob.id == candidate.id, IngestJob.status == "queued")
+                .where(
+                    IngestJob.id == candidate.id,
+                    IngestJob.status == "queued",
+                    active_count.scalar_subquery() < cap,
+                )
+                .execution_options(synchronize_session=False)
                 .values(status="parsing", stage="准备解析", progress=5, heartbeat_at=now)
             )
             if result.rowcount == 1:

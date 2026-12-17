@@ -30,8 +30,8 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db import ensure_schema, make_engine, session_factory
-from ..index.activity import Activity, Task
+from ..db import open_database, session_factory
+from app.activity.models import Activity, Task
 from ..models import AgentNote, new_uuid, utcnow_iso
 from .call_guard import reset_session
 from .models import AgentRun, AgentStep
@@ -56,15 +56,10 @@ _STEP_LOCK = asyncio.Lock()
 
 @asynccontextmanager
 async def _db(settings) -> Any:
-    engine = make_engine(settings.incite_db_path)
-    await ensure_schema(engine)
-    session = session_factory(engine)()
-    try:
-        yield session
-        await session.commit()
-    finally:
-        await session.close()
-        await engine.dispose()
+    async with open_database(settings.incite_db_path) as engine:
+        async with session_factory(engine)() as session:
+            yield session
+            await session.commit()
 
 
 def _is_image(value: Any) -> bool:

@@ -12,7 +12,6 @@ from app.index.fts import index_document, search_chunks
 from app.ingest.pipeline import (
     load_bookmarks,
     save_bookmarks,
-    set_engine,
 )
 from app.ingest.reindex import reindex_document
 from app.models import Chunk, Document, Namespace, TocNode
@@ -53,7 +52,6 @@ async def test_reindex_rebuilds_toc_chunks_and_fts_without_ocr(tmp_path):
 
     engine = make_engine(settings.incite_db_path)
     await init_db(engine)
-    set_engine(engine)
     async with session_factory(engine)() as db:
         db.add(Namespace(id="shared", kind="shared"))
         await db.flush()
@@ -67,7 +65,7 @@ async def test_reindex_rebuilds_toc_chunks_and_fts_without_ocr(tmp_path):
         await index_document(db, doc, [stale])
         await db.commit()
 
-    await reindex_document("d1", settings)
+    await reindex_document("d1", settings, engine=engine)
 
     async with session_factory(engine)() as db:
         assert (await db.execute(text("select count(*) from toc_nodes where doc_id='d1'"))).scalar() > 0
@@ -90,17 +88,16 @@ async def test_reindex_twice_is_idempotent(tmp_path):
 
     engine = make_engine(settings.incite_db_path)
     await init_db(engine)
-    set_engine(engine)
     async with session_factory(engine)() as db:
         db.add(Namespace(id="shared", kind="shared"))
         await db.flush()
         db.add(_doc(tmp_path))
         await db.commit()
 
-    await reindex_document("d1", settings)
+    await reindex_document("d1", settings, engine=engine)
     async with session_factory(engine)() as db:
         first = (await db.execute(text("select count(*) from chunks where doc_id='d1'"))).scalar()
-    await reindex_document("d1", settings)
+    await reindex_document("d1", settings, engine=engine)
     async with session_factory(engine)() as db:
         second = (await db.execute(text("select count(*) from chunks where doc_id='d1'"))).scalar()
     assert first == second
@@ -119,7 +116,6 @@ async def test_reindex_missing_cache_raises(tmp_path):
     settings = _settings(tmp_path)
     engine = make_engine(settings.incite_db_path)
     await init_db(engine)
-    set_engine(engine)
     async with session_factory(engine)() as db:
         db.add(Namespace(id="shared", kind="shared"))
         await db.flush()
@@ -127,7 +123,7 @@ async def test_reindex_missing_cache_raises(tmp_path):
         await db.commit()
 
     with pytest.raises(FileNotFoundError):
-        await reindex_document("d1", settings)
+        await reindex_document("d1", settings, engine=engine)
     await engine.dispose()
 
 @pytest.mark.asyncio
@@ -161,14 +157,13 @@ async def test_reindex_prefers_pages_json_cache(tmp_path):
 
     engine = make_engine(settings.incite_db_path)
     await init_db(engine)
-    set_engine(engine)
     async with session_factory(engine)() as db:
         db.add(Namespace(id="shared", kind="shared"))
         await db.flush()
         db.add(_doc(tmp_path))
         await db.commit()
 
-    await reindex_document("d1", settings)
+    await reindex_document("d1", settings, engine=engine)
     async with session_factory(engine)() as db:
         content = (
             await db.execute(text("select content from chunks where doc_id='d1'"))

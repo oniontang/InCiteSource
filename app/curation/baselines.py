@@ -168,7 +168,7 @@ async def restore_baseline(
     ``content_hash`` mismatch is refused unless ``force`` — the baseline then
     describes a file version the document no longer is.
     """
-    from ..index.fts import index_document
+    from ..index.writer import index_document
     from .snapshots import write_snapshot
 
     doc = await db.get(Document, doc_id)

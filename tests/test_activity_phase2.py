@@ -554,3 +554,25 @@ def test_task_timeline_and_notes_are_exposed_over_mcp():
 
     tools = {tool.name for tool in server._tool_manager._tools.values()}
     assert {"task_timeline", "list_notes", "search", "activity_list"} <= tools
+
+
+async def test_timeline_limit_keeps_ties_stable_and_counts_all_rows(db_session_factory):
+    from app.activity.tasks import task_create
+    from app.activity.timeline import task_timeline
+    from app.models import AgentNote
+
+    async with db_session_factory() as db:
+        task = await task_create(db, "timeline")
+        event = await activity_write(db, "note", "a", "event", task_id=task.id)
+        for body in ("first", "second"):
+            db.add(AgentNote(
+                author="b", kind="note", body=body, task_id=task.id,
+                created_at=event.created_at,
+            ))
+        await db.flush()
+        page = await task_timeline(db, task.id, limit=2)
+        assert [item["content"] for item in page["timeline"]] == ["first", "second"]
+        assert page["counts"] == {"activities": 1, "notes": 2, "runs": 0, "total": 3}
+        all_rows = await task_timeline(db, task.id, limit=0)
+        assert all_rows["timeline"][1:] == page["timeline"]
+        assert all_rows["timeline"][0]["content"] == "event"

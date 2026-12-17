@@ -194,7 +194,7 @@ async def test_mcp_read_section_commits_read_log(tmp_path, monkeypatch):
         incite_db_path=tmp_path / "incite.db",
         incite_data_dir=tmp_path / "data",
     )
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: settings)
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: settings)
 
     from sqlalchemy import text
 
@@ -276,7 +276,7 @@ async def test_mcp_note_session_id_and_author_fallback(tmp_path, monkeypatch):
         incite_db_path=tmp_path / "incite.db",
         incite_data_dir=tmp_path / "data",
     )
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: settings)
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: settings)
 
     # No Context is injected when calling through the in-process tool
     # registry, which is exactly the "no client info available" case.
@@ -336,7 +336,7 @@ async def test_ingest_note_is_agent_readable_but_not_writable(tmp_path, monkeypa
         incite_db_path=tmp_path / "incite.db",
         incite_data_dir=tmp_path / "data",
     )
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: settings)
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: settings)
 
     async with session_factory(engine)() as db:
         row = await upsert_ingest_note(db, "d1", "客户邮件附件，核对页码后再用")
@@ -459,7 +459,7 @@ async def test_add_note_rejects_dangling_chunk_and_node(tmp_path, monkeypatch):
         incite_db_path=tmp_path / "incite.db",
         incite_data_dir=tmp_path / "data",
     )
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: settings)
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: settings)
 
     with _pytest.raises(ToolError, match="切片不存在"):
         await mcp_server.server.call_tool(

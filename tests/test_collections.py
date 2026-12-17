@@ -522,7 +522,7 @@ async def test_mcp_list_collections_tool(tmp_path, monkeypatch):
     from app import mcp_server
 
     engine, _ = await _seed_two_collections(tmp_path)
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: _mcp_settings(tmp_path))
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: _mcp_settings(tmp_path))
 
     payload = _tool_json(await mcp_server.server.call_tool("list_collections", {}))
     by_name = {row["name"]: row for row in payload["collections"]}
@@ -542,7 +542,7 @@ async def test_mcp_list_collections_flags_missing_description(tmp_path, monkeypa
     async with Session() as db:
         await create_collection(db, "无说明分区")
         await db.commit()
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: _mcp_settings(tmp_path))
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: _mcp_settings(tmp_path))
 
     payload = _tool_json(await mcp_server.server.call_tool("list_collections", {}))
     row = next(r for r in payload["collections"] if r["name"] == "无说明分区")
@@ -556,7 +556,7 @@ async def test_mcp_search_returns_object_with_scope(tmp_path, monkeypatch):
     from app import mcp_server
 
     engine, _ = await _seed_search_fixture(tmp_path)
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: _mcp_settings(tmp_path))
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: _mcp_settings(tmp_path))
 
     result = await mcp_server.server.call_tool(
         "search", {"query": "振动试验", "collection": "求职"}
@@ -573,7 +573,7 @@ async def test_mcp_search_unknown_collection_falls_back(tmp_path, monkeypatch):
     from app import mcp_server
 
     engine, _ = await _seed_search_fixture(tmp_path)
-    monkeypatch.setattr(mcp_server, "get_settings", lambda: _mcp_settings(tmp_path))
+    monkeypatch.setattr(mcp_server.runtime, "get_settings", lambda: _mcp_settings(tmp_path))
 
     result = await mcp_server.server.call_tool(
         "search", {"query": "振动", "collection": "不存在"}

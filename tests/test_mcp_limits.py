@@ -23,7 +23,7 @@ async def test_get_chunks_clamps_limit_and_offset(monkeypatch):
         captured["args"] = args
         return {"ok": True}
 
-    monkeypatch.setattr(mcp_server, "_curation_call", fake_curation_call)
+    monkeypatch.setattr("app.mcp.curation._curation_call", fake_curation_call)
 
     # limit=-1 (unbounded in SQLite) and a huge limit both clamp to a sane max.
     await mcp_server.get_chunks("d1", limit=-1, offset=-5)
@@ -43,7 +43,7 @@ async def test_ask_clamps_top_k_and_max_chars(monkeypatch):
         captured.update(kwargs)
         return {"hits": [], "citations": [], "answer": ""}
 
-    monkeypatch.setattr(mcp_server, "ask_question", fake_ask_question)
+    monkeypatch.setattr("app.mcp.retrieval.ask_question", fake_ask_question)
 
     # top_k=-1 / max_chars=-1 and oversized values both clamp.
     await mcp_server.ask("q", top_k=-1, max_chars=-1)

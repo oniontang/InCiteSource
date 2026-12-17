@@ -21,7 +21,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from ..db import session_factory
-from ..index.activity import notes_list
+from app.activity.notes import notes_list
 from ..llm.client import ChatMessage, LLMError, llm_chat
 from ..models import Document, utcnow_iso
 from .instructions import RETRIEVAL_INSTRUCTIONS

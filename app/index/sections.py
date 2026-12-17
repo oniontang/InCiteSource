@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..identifiers import DOCUMENT_ID_RE, normalize_identifier
 from ..models import Chunk, Document, TocNode
-from .activity import activity_write
+from app.activity.events import activity_write
 from .collections import collections_by_doc
+from .terms import term_synonyms
 
 # Section numbers we are willing to route directly:
 #   8.3 / 26.6.4.7.1 / 第8章 / 附录A / Annex B / §8.3
@@ -460,8 +461,6 @@ def _title_query_groups(query: str) -> list[list[str]]:
     English query otherwise matches no title at all. Each token brings its
     configured synonyms as alternatives; the default map is empty.
     """
-    from .fts import term_synonyms  # noqa: PLC0415  # avoid import cycle
-
     groups: list[list[str]] = []
     for token in _query_tokens(query):
         group = [token]
@@ -651,7 +650,7 @@ async def read_section(
     page_mode = False
 
     if node_id:
-        from ..curation.identity import resolve_node_id
+        from ..node_identity import resolve_node_id
 
         node_id = await resolve_node_id(db, doc_id, node_id)
         node = (

@@ -379,3 +379,32 @@ def test_snippet_without_highlight_is_unchanged():
     from app.index.fts import dedupe_highlight
 
     assert dedupe_highlight("纯文本，无高亮") == "纯文本，无高亮"
+
+
+@pytest.mark.asyncio
+async def test_batch_index_keeps_chunk_ids_across_boundaries(db_engine, db_session_factory):
+    from sqlalchemy import event, text
+    from app.index.fts import segment_chunks
+
+    writes = []
+
+    @event.listens_for(db_engine.sync_engine, "before_cursor_execute")
+    def capture(conn, cursor, statement, params, context, many):
+        if "INSERT INTO chunk_fts" in statement:
+            writes.append(len(params) if many else 1)
+
+    async with db_session_factory() as db:
+        doc = Document(id="d1", namespace_id="shared", title="测试", filename="a.md",
+                       file_path="a.md", content_hash="h", status="ready")
+        db.add(Namespace(id="shared", kind="shared"))
+        await db.flush()
+        db.add(doc)
+        await db.flush()
+        chunks = [Chunk(doc_id="d1", chunk_index=i, content=f"条款 {i}") for i in range(513)]
+        segmented = segment_chunks(chunks)
+        db.add_all(chunks)
+        await db.flush()
+        await index_document(db, doc, chunks, segmented=segmented)
+        rows = (await db.execute(text("SELECT chunk_id, body FROM chunk_fts ORDER BY rowid"))).all()
+        assert rows == [(chunk.id, seg_index(chunk.content)) for chunk in chunks]
+        assert writes == [256, 256, 1]

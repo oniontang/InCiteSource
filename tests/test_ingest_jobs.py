@@ -284,3 +284,35 @@ async def test_status_survives_a_restart_via_the_database(tmp_path, monkeypatch)
     assert got is not None
     assert got["status"] == "ready"
     await engine.dispose()
+
+
+@pytest.mark.parametrize("other_limit", [1, 2])
+async def test_claim_rechecks_capacity_after_another_worker_claims(
+    engine, tmp_path, monkeypatch, other_limit
+):
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    monkeypatch.setattr(jobs, "_concurrency", lambda: 2)
+    for i in range(5):
+        await jobs.create_job(engine, file_path=_file(tmp_path, f"capacity-{i}.md"))
+
+    other = make_engine(tmp_path / "incite.db")
+    execute = AsyncSession.execute
+    competing = []
+
+    async def interleave(session, statement, *args, **kwargs):
+        result = await execute(session, statement, *args, **kwargs)
+        # The first worker has just read the free slots. Finish another
+        # worker's claim before the first selects its queued candidates.
+        if session.bind is engine and not competing:
+            competing.extend(await jobs.claim(other, limit=other_limit))
+        return result
+
+    monkeypatch.setattr(AsyncSession, "execute", interleave)
+    try:
+        ours = await jobs.claim(engine)
+        assert len(competing) == other_limit
+        assert len(ours) == 2 - other_limit
+        assert len({job.id for job in ours + competing}) == 2
+    finally:
+        await other.dispose()

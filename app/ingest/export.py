@@ -25,7 +25,7 @@ from pathlib import Path
 from ..models import utcnow_iso
 from ..ocr.cache import PAGES_FILE, RAW_FILE, pages_payload
 from ..ocr.models import ParsedDocument
-from .pipeline import BOOKMARKS_FILE
+from .parsing import BOOKMARKS_FILE
 
 _REPARSABLE = {
     ".pdf", ".docx", ".doc", ".md", ".markdown", ".txt",
@@ -133,15 +133,15 @@ def _reparse_original(path: Path) -> tuple[ParsedDocument, str] | None:
 
         return parse_docx_direct(path), "docx-direct"
     if suffix in {".md", ".markdown", ".txt"}:
-        from .pipeline import parse_markdown
+        from .text_sources import parse_markdown
 
         return parse_markdown(path), "markdown"
     if suffix in {".xlsx", ".xls"}:
-        from .pipeline import parse_xlsx
+        from .text_sources import parse_xlsx
 
         return parse_xlsx(path), "xlsx"
     if suffix in {".csv", ".tsv"}:
-        from .pipeline import parse_csv
+        from .text_sources import parse_csv
 
         return parse_csv(path), "csv"
     return None

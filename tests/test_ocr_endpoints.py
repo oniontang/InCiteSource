@@ -163,8 +163,8 @@ async def test_active_ocr_endpoint_ignores_disabled_or_non_default(session):
 
 async def test_ingest_uses_db_default_endpoint(tmp_path, monkeypatch):
     """ingest_path resolves the DB default before falling back to .env."""
-    from app.ingest import pipeline
-    from app.ingest.pipeline import ingest_path, set_engine
+    from app.ingest import parsing
+    from app.ingest.pipeline import ingest_path
     from app.ocr.providers.base import BaseOcrProvider
     from app.ocr.models import OcrBlock, OcrPage, ParsedDocument
 
@@ -175,7 +175,6 @@ async def test_ingest_uses_db_default_endpoint(tmp_path, monkeypatch):
     )
     engine = make_engine(settings.incite_db_path)
     await init_db(engine)
-    set_engine(engine)
 
     seen: dict = {}
 
@@ -201,10 +200,10 @@ async def test_ingest_uses_db_default_endpoint(tmp_path, monkeypatch):
             )
 
     monkeypatch.setattr(
-        pipeline, "build_ocr_provider", lambda resolved: SpyProvider(resolved)
+        parsing, "build_ocr_provider", lambda resolved: SpyProvider(resolved)
     )
-    monkeypatch.setattr(pipeline, "parse_pdf_text", lambda path: None)
-    monkeypatch.setattr(pipeline, "read_pdf_bookmarks", lambda path: [])
+    monkeypatch.setattr(parsing, "parse_pdf_text", lambda path: None)
+    monkeypatch.setattr(parsing, "read_pdf_bookmarks", lambda path: [])
 
     async with session_factory(engine)() as db:
         db.add(
@@ -222,7 +221,7 @@ async def test_ingest_uses_db_default_endpoint(tmp_path, monkeypatch):
 
     pdf = tmp_path / "a.pdf"
     pdf.write_bytes(b"%PDF-1.4")
-    await ingest_path(pdf, settings=settings)
+    await ingest_path(pdf, settings=settings, engine=engine)
 
     assert seen == {"provider": "mistral", "key": "db-key-7777"}
     await engine.dispose()

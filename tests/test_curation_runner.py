@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.curation import runner
 from app.db import init_db, make_engine, session_factory
@@ -281,4 +281,73 @@ async def test_repair_snapshots_restores_stepwise_undo_for_legacy_changes(
         await db.commit()
         assert undo["mode"] == "snapshot"
         assert undo["stepwise"] is True
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_rebuild_error_rolls_back_job_and_continues(tmp_path, monkeypatch):
+    from app.curation import ops
+
+    engine = await _seed(tmp_path)
+    original = ops._rebuild_fts
+
+    async def fail_after_index(ctx):
+        await original(ctx)
+        raise RuntimeError("index failure")
+
+    monkeypatch.setattr(ops, "_rebuild_fts", fail_after_index)
+    async with session_factory(engine)() as db:
+        await runner.run_once(db, tmp_path, use_agent=False)
+    async with session_factory(engine)() as db:
+        jobs = {j.kind: j for j in (await db.scalars(select(CurationJob))).all()}
+        assert jobs["short-chunks"].status == "failed"
+        assert "index failure" in jobs["short-chunks"].last_error
+        assert jobs["missing-pages"].status == "skipped"
+        assert not (await db.scalars(select(CurationProposal))).all()
+        assert len((await db.scalars(select(Chunk))).all()) == 3
+        assert not (await db.execute(text("SELECT * FROM chunk_fts"))).all()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_agent_write_error_rolls_back_flushed_changes(tmp_path, monkeypatch):
+    from app.config import Settings
+    from app.llm.client import ChatReply
+
+    engine = await _seed(tmp_path)
+
+    async def runtime(*args):
+        return Settings(incite_data_dir=tmp_path), "fake", {"max_calls": 1}
+
+    def chat(*args, **kwargs):
+        import sqlite3
+
+        # Even a committed write from another connection must be possible
+        # while waiting for the first model response.
+        with sqlite3.connect(tmp_path / "incite.db", timeout=0) as other:
+            other.execute("UPDATE namespaces SET description='active' WHERE id='shared'")
+        return ChatReply(
+            content=None,
+            tool_calls=[{"id": "c", "type": "function",
+                         "function": {"name": "propose_ops", "arguments": "{}"}}],
+            tokens={"prompt": 1, "completion": 1, "total": 2, "source": "api_usage"},
+        )
+
+    async def fail_write(self, *args):
+        doc = await self.db.get(Document, self.doc_id)
+        doc.title = "uncommitted title"
+        await self.db.flush()
+        raise RuntimeError("agent write failed")
+
+    monkeypatch.setattr("app.llm.purpose.resolve_runtime", runtime)
+    monkeypatch.setattr("app.llm.agent.llm_chat", chat)
+    monkeypatch.setattr(runner.Dispatcher, "propose_ops", fail_write)
+    async with session_factory(engine)() as db:
+        title = (await db.get(Document, "d1")).title
+        await runner.run_once(db, tmp_path, use_agent=True)
+    async with session_factory(engine)() as db:
+        assert (await db.get(Document, "d1")).title == title
+        jobs = (await db.scalars(select(CurationJob))).all()
+        assert jobs and all(job.status == "failed" for job in jobs)
+        assert all("agent write failed" in job.last_error for job in jobs)
     await engine.dispose()

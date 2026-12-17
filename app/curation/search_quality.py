@@ -36,7 +36,7 @@ DEFAULT_TOP_K = 8
 # Candidate mapping for a still-zero query (self-evolution §5.4.2): a document
 # is worth a look when the query and its title/keywords share at least half
 # the query terms — but not ALL of them. All of them means the document
-# fallback already answers the query (``app/index/fts.py``), so no job is
+# fallback already answers the query (``app/index/lexical.py``), so no job is
 # needed; none of them means the query says nothing about this document.
 CANDIDATE_MIN_COVERAGE = 0.5
 CANDIDATE_PER_QUERY = 3
@@ -90,7 +90,7 @@ async def replay_zero_hits(
     carries the hit count and the documents found, so the caller can see
     whether a fix helped the right document or merely surfaced noise.
     """
-    from ..index.fts import search_chunks
+    from ..index.lexical import search_chunks
 
     misses = await zero_hit_queries(db, days=days, limit=limit)
     queries: list[dict] = []
@@ -161,7 +161,7 @@ async def candidate_pairs(
     "half", so either the document matches it (fallback answers) or it does
     not (no basis for a job).
     """
-    from ..index.fts import seg_query
+    from ..index.terms import seg_query
 
     misses = await zero_hit_queries(db, days=days, limit=miss_limit)
     by_query: dict[str, dict] = {}

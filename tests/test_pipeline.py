@@ -3,21 +3,19 @@ from __future__ import annotations
 import base64
 import hashlib
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import text
 
 from app.config import Settings
 from app.db import init_db, make_engine, session_factory
-from app.ingest import pipeline
+from app.ingest import indexing, media, parsing, pipeline
 from app.ingest.pipeline import (
     _local_image_source,
     _image_headers,
     ingest_path,
     parse_markdown,
-    save_resources,
-    set_engine,
+    prepare_resources,
 )
 from app.models import Document, Namespace
 from app.ocr.models import OcrBlock, OcrPage, ParsedDocument
@@ -117,8 +115,8 @@ async def test_parse_pdf_uses_text_layer_without_ocr_client(tmp_path, monkeypatc
         bookmarks=[],
         metadata={"format": "pdf-text"},
     )
-    monkeypatch.setattr(pipeline, "parse_pdf_text", lambda path: expected)
-    monkeypatch.setattr(pipeline, "read_pdf_bookmarks", lambda path: [])
+    monkeypatch.setattr(parsing, "parse_pdf_text", lambda path: expected)
+    monkeypatch.setattr(parsing, "read_pdf_bookmarks", lambda path: [])
 
     parsed = await pipeline._parse(pdf, "d1", settings_for(tmp_path), None)
 
@@ -131,9 +129,9 @@ async def test_parse_pdf_falls_back_to_ocr_when_text_layer_unusable(
 ):
     pdf = tmp_path / "scan.pdf"
     pdf.write_bytes(b"%PDF-1.4")
-    monkeypatch.setattr(pipeline, "parse_pdf_text", lambda path: None)
-    monkeypatch.setattr(pipeline, "read_pdf_bookmarks", lambda path: [])
-    monkeypatch.setattr(pipeline, "build_ocr_provider", lambda settings: FakeOcr())
+    monkeypatch.setattr(parsing, "parse_pdf_text", lambda path: None)
+    monkeypatch.setattr(parsing, "read_pdf_bookmarks", lambda path: [])
+    monkeypatch.setattr(parsing, "build_ocr_provider", lambda settings: FakeOcr())
 
     parsed = await pipeline._parse(pdf, "d1", settings_for(tmp_path), None)
 
@@ -148,9 +146,9 @@ async def test_parse_pdf_force_ocr_skips_text_layer(tmp_path, monkeypatch):
     def _unreachable(path):  # noqa: ANN001
         raise AssertionError("force_ocr must not read the text layer")
 
-    monkeypatch.setattr(pipeline, "parse_pdf_text", _unreachable)
-    monkeypatch.setattr(pipeline, "read_pdf_bookmarks", lambda path: [])
-    monkeypatch.setattr(pipeline, "build_ocr_provider", lambda settings: FakeOcr())
+    monkeypatch.setattr(parsing, "parse_pdf_text", _unreachable)
+    monkeypatch.setattr(parsing, "read_pdf_bookmarks", lambda path: [])
+    monkeypatch.setattr(parsing, "build_ocr_provider", lambda settings: FakeOcr())
 
     parsed = await pipeline._parse(
         pdf, "d1", settings_for(tmp_path), None, force_ocr=True
@@ -168,27 +166,27 @@ async def test_open_ingest_row_force_reparses_a_ready_document(tmp_path):
     content_hash = pipeline._sha256(pdf)
     args = (engine, pdf, "shared", None, None, content_hash, "文本直读")
 
-    doc_id, should_parse = await pipeline._open_ingest_row(*args)
-    assert should_parse
+    doc_id, mode = await pipeline._open_ingest_row(*args)
+    assert mode == "ingest"
     async with session_factory(engine)() as db:
         doc = await db.get(Document, doc_id)
         doc.status = "ready"
         await db.commit()
 
-    same_id, should_parse = await pipeline._open_ingest_row(*args)
-    assert (same_id, should_parse) == (doc_id, False)
+    same_id, mode = await pipeline._open_ingest_row(*args)
+    assert (same_id, mode) == (doc_id, "skip")
 
-    forced_id, should_parse = await pipeline._open_ingest_row(*args, force=True)
-    assert (forced_id, should_parse) == (doc_id, True)
+    forced_id, mode = await pipeline._open_ingest_row(*args, force=True)
+    assert (forced_id, mode) == (doc_id, "rebuild")
     async with session_factory(engine)() as db:
         doc = await db.get(Document, doc_id)
-        assert doc.status == "parsing"
+        assert doc.status == "ready"
         assert doc.parse_plan == "文本直读"
     await engine.dispose()
 
 
 @pytest.mark.asyncio
-async def test_save_resources_sends_paddle_token_for_images(tmp_path, monkeypatch):
+async def test_prepare_resources_sends_paddle_token_for_images(tmp_path, monkeypatch):
     captured: dict[str, object] = {}
 
     class FakeResponse:
@@ -210,14 +208,7 @@ async def test_save_resources_sends_paddle_token_for_images(tmp_path, monkeypatc
             captured["headers"] = headers
             return FakeResponse()
 
-    class FakeDb:
-        def __init__(self):
-            self.added = []
-
-        def add(self, resource):
-            self.added.append(resource)
-
-    monkeypatch.setattr(pipeline.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(media.httpx, "AsyncClient", FakeClient)
 
     async def allow(url, *, allow_private=False):
         return None
@@ -225,7 +216,7 @@ async def test_save_resources_sends_paddle_token_for_images(tmp_path, monkeypatc
     # This test is about header scoping, not URL safety. Without the stub it
     # also depends on live DNS: a TUN-mode proxy resolves to its fake-IP
     # range (198.18.0.0/15), which the guard correctly rejects.
-    monkeypatch.setattr(pipeline, "assert_public_url", allow)
+    monkeypatch.setattr(media, "assert_public_url", allow)
 
     page = OcrPage(
         0,
@@ -245,25 +236,17 @@ async def test_save_resources_sends_paddle_token_for_images(tmp_path, monkeypatc
         incite_data_dir=tmp_path / "data",
         paddleocr_api_token="token",
     )
-    db = FakeDb()
-    await save_resources(db, SimpleNamespace(id="doc1"), parsed, settings)
+    resources = await prepare_resources("doc1", parsed, settings)
 
     assert captured["headers"] == {"Authorization": "bearer token"}
     assert captured["url"] == "https://pplines-online.bj.bcebos.com/img.jpg"
-    assert len(db.added) == 1
-    assert db.added[0].image_path is not None
-    assert Path(db.added[0].image_path).read_bytes() == b"jpeg"
+    assert len(resources) == 1
+    assert resources[0].image_path is not None
+    assert Path(resources[0].image_path).read_bytes() == b"jpeg"
 
 
 @pytest.mark.asyncio
-async def test_save_resources_decodes_data_url_images(tmp_path):
-    class FakeDb:
-        def __init__(self):
-            self.added = []
-
-        def add(self, resource):
-            self.added.append(resource)
-
+async def test_prepare_resources_decodes_data_url_images(tmp_path):
     payload = base64.b64encode(b"jpeg").decode("ascii")
     page = OcrPage(
         0,
@@ -280,28 +263,20 @@ async def test_save_resources_decodes_data_url_images(tmp_path):
     )
     parsed = ParsedDocument(pages=[page], bookmarks=[])
     settings = Settings(incite_data_dir=tmp_path / "data")
-    db = FakeDb()
-    await save_resources(db, SimpleNamespace(id="doc2"), parsed, settings)
+    resources = await prepare_resources("doc2", parsed, settings)
 
-    assert len(db.added) == 1
-    assert db.added[0].image_path is not None
-    assert Path(db.added[0].image_path).read_bytes() == b"jpeg"
+    assert len(resources) == 1
+    assert resources[0].image_path is not None
+    assert Path(resources[0].image_path).read_bytes() == b"jpeg"
 
 
 @pytest.mark.asyncio
-async def test_save_resources_copies_file_url_images(tmp_path):
-    """MinerU writes images next to the cache; save_resources copies them in.
+async def test_prepare_resources_copies_file_url_images(tmp_path):
+    """MinerU writes images next to the cache; prepare_resources copies them in.
 
     Also covers the Windows path bug: urlparse("file:///D:/x.jpg").path is
     "/D:/x.jpg", which Path() would read as the relative "D:x.jpg".
     """
-
-    class FakeDb:
-        def __init__(self):
-            self.added = []
-
-        def add(self, resource):
-            self.added.append(resource)
 
     ocr_dir = tmp_path / "data" / "ocr" / "doc3"
     images = ocr_dir / "images"
@@ -320,12 +295,11 @@ async def test_save_resources_copies_file_url_images(tmp_path):
     )
     parsed = ParsedDocument(pages=[page], bookmarks=[])
     settings = Settings(incite_data_dir=tmp_path / "data")
-    db = FakeDb()
-    await save_resources(db, SimpleNamespace(id="doc3"), parsed, settings)
+    resources = await prepare_resources("doc3", parsed, settings)
 
-    assert len(db.added) == 1
-    assert db.added[0].image_path is not None
-    assert Path(db.added[0].image_path).read_bytes() == b"jpeg"
+    assert len(resources) == 1
+    assert resources[0].image_path is not None
+    assert Path(resources[0].image_path).read_bytes() == b"jpeg"
 
 
 def test_local_image_source_rejects_paths_outside_ocr_dir(tmp_path):
@@ -345,7 +319,7 @@ def test_local_image_source_rejects_paths_outside_ocr_dir(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_save_resources_skips_private_image_urls(tmp_path, monkeypatch):
+async def test_prepare_resources_skips_private_image_urls(tmp_path, monkeypatch):
     """Vendor-supplied image URLs at internal targets must not be fetched.
 
     Covers both a literal loopback/link-local address and a hostname that
@@ -368,20 +342,13 @@ async def test_save_resources_skips_private_image_urls(tmp_path, monkeypatch):
             FakeClient.calls += 1
             raise AssertionError("private URL must not be requested")
 
-    class FakeDb:
-        def __init__(self):
-            self.added = []
-
-        def add(self, resource):
-            self.added.append(resource)
-
-    monkeypatch.setattr(pipeline.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(media.httpx, "AsyncClient", FakeClient)
 
     async def fake_assert(url, *, allow_private=False):
         if "169.254." in url or "internal.attacker" in url:
             raise OutboundUrlError(f"refusing non-public target: {url}")
 
-    monkeypatch.setattr(pipeline, "assert_public_url", fake_assert)
+    monkeypatch.setattr(media, "assert_public_url", fake_assert)
 
     for i, image_url in enumerate(
         [
@@ -399,24 +366,21 @@ async def test_save_resources_skips_private_image_urls(tmp_path, monkeypatch):
             {},
         )
         settings = Settings(incite_data_dir=tmp_path / "data")
-        db = FakeDb()
-        await save_resources(
-            db, SimpleNamespace(id=f"doc5{i}"), ParsedDocument([page], []), settings
-        )
+        resources = await prepare_resources(f"doc5{i}", ParsedDocument([page], []), settings)
         assert FakeClient.calls == 0
-        assert db.added[0].image_path is None
+        assert resources[0].image_path is None
 
 
 @pytest.mark.asyncio
 async def test_ingest_pdf_creates_doc_toc_chunks_and_fts(tmp_path):
     engine = make_engine(tmp_path / "incite.db")
     await init_db(engine)
-    set_engine(engine)
 
     pdf = tmp_path / "a.pdf"
     pdf.write_bytes(b"%PDF-1.4")
     doc_id = await ingest_path(
-        pdf, ocr_client=FakeOcr(), settings=settings_for(tmp_path)
+        pdf, ocr_client=FakeOcr(), settings=settings_for(tmp_path),
+        engine=engine,
     )
 
     async with session_factory(engine)() as db:
@@ -443,12 +407,12 @@ async def test_ingest_pdf_creates_doc_toc_chunks_and_fts(tmp_path):
 async def test_ingest_persists_subtree_chunk_ranges(tmp_path):
     engine = make_engine(tmp_path / "incite.db")
     await init_db(engine)
-    set_engine(engine)
 
     pdf = tmp_path / "nested.pdf"
     pdf.write_bytes(b"%PDF-1.4")
     await ingest_path(
-        pdf, ocr_client=FakeNestedOcr(), settings=settings_for(tmp_path)
+        pdf, ocr_client=FakeNestedOcr(), settings=settings_for(tmp_path),
+        engine=engine,
     )
 
     async with session_factory(engine)() as db:
@@ -486,12 +450,12 @@ def test_markdown_bom_does_not_hide_the_first_heading(tmp_path):
 async def test_ingest_markdown_direct(tmp_path):
     engine = make_engine(tmp_path / "incite.db")
     await init_db(engine)
-    set_engine(engine)
 
     md = tmp_path / "note.md"
     md.write_text("# 周报\n\n本周完成温度试验。", encoding="utf-8")
     doc_id = await ingest_path(
-        md, doc_type="weekly", settings=settings_for(tmp_path)
+        md, doc_type="weekly", settings=settings_for(tmp_path),
+        engine=engine,
     )
 
     async with session_factory(engine)() as db:
@@ -511,12 +475,12 @@ async def test_ingest_populates_keywords_and_node_summaries_but_not_doc_summary(
     """
     engine = make_engine(tmp_path / "incite.db")
     await init_db(engine)
-    set_engine(engine)
 
     pdf = tmp_path / "summary.pdf"
     pdf.write_bytes(b"%PDF-1.4")
     doc_id = await ingest_path(
-        pdf, ocr_client=FakeOcr(), settings=settings_for(tmp_path)
+        pdf, ocr_client=FakeOcr(), settings=settings_for(tmp_path),
+        engine=engine,
     )
 
     async with session_factory(engine)() as db:
@@ -677,7 +641,6 @@ class FakeTableFigureOcr:
 async def test_ingest_links_resources_to_section_nodes(tmp_path):
     engine = make_engine(tmp_path / "incite.db")
     await init_db(engine)
-    set_engine(engine)
 
     pdf = tmp_path / "table.pdf"
     pdf.write_bytes(b"%PDF-1.4")
@@ -685,6 +648,7 @@ async def test_ingest_links_resources_to_section_nodes(tmp_path):
         pdf,
         ocr_client=FakeTableFigureOcr(),
         settings=settings_for(tmp_path),
+        engine=engine,
     )
 
     async with session_factory(engine)() as db:
@@ -715,7 +679,6 @@ async def test_ingest_image_plain_text_mode_has_no_toc_or_resources(tmp_path):
     """The 纯文本 image mode keeps one flat searchable text document."""
     engine = make_engine(tmp_path / "incite.db")
     await init_db(engine)
-    set_engine(engine)
 
     image = _png(tmp_path / "shot.png")
     doc_id = await ingest_path(
@@ -723,6 +686,7 @@ async def test_ingest_image_plain_text_mode_has_no_toc_or_resources(tmp_path):
         ocr_client=FakeOcr(),
         settings=settings_for(tmp_path),
         image_mode="text",
+        engine=engine,
     )
 
     async with session_factory(engine)() as db:
@@ -758,11 +722,11 @@ async def test_ingest_image_plain_text_mode_has_no_toc_or_resources(tmp_path):
 async def test_ingest_image_structured_mode_keeps_headings(tmp_path):
     engine = make_engine(tmp_path / "incite.db")
     await init_db(engine)
-    set_engine(engine)
 
     image = _png(tmp_path / "shot.png")
     doc_id = await ingest_path(
-        image, ocr_client=FakeOcr(), settings=settings_for(tmp_path)
+        image, ocr_client=FakeOcr(), settings=settings_for(tmp_path),
+        engine=engine,
     )
 
     async with session_factory(engine)() as db:
@@ -783,7 +747,6 @@ async def test_ingest_reuses_failed_row_instead_of_reporting_duplicate(tmp_path)
     """A failed parse must be retryable by re-uploading the same bytes."""
     engine = make_engine(tmp_path / "incite.db")
     await init_db(engine)
-    set_engine(engine)
 
     md = tmp_path / "note.md"
     md.write_text("# 周报\n\n本周完成温度试验。", encoding="utf-8")
@@ -806,7 +769,7 @@ async def test_ingest_reuses_failed_row_instead_of_reporting_duplicate(tmp_path)
         )
         await db.commit()
 
-    doc_id = await ingest_path(md, settings=settings_for(tmp_path))
+    doc_id = await ingest_path(md, settings=settings_for(tmp_path), engine=engine)
 
     async with session_factory(engine)() as db:
         doc = await db.get(Document, "failed-doc")
@@ -825,7 +788,6 @@ async def test_ingest_reuses_failed_row_instead_of_reporting_duplicate(tmp_path)
 
 
 def test_prefer_outline_bookmarks_trusts_a_real_tree(monkeypatch):
-    from app.ingest import pipeline
     from app.ocr.models import Bookmark
 
     outline = [
@@ -837,14 +799,13 @@ def test_prefer_outline_bookmarks_trusts_a_real_tree(monkeypatch):
         Bookmark(1, "3 H (2) The free-energy change of reaction", 1),
         Bookmark(1, "2016 Y. Qiu, L. Gao / Journal", 1),
     ]
-    monkeypatch.setattr(pipeline, "read_pdf_bookmarks", lambda path: outline)
+    monkeypatch.setattr(parsing, "read_pdf_bookmarks", lambda path: outline)
     assert (
         pipeline._prefer_outline_bookmarks(synth, Path("a.pdf")) is outline
     )
 
 
 def test_prefer_outline_keeps_heuristics_for_a_junky_outline(monkeypatch):
-    from app.ingest import pipeline
     from app.ocr.models import Bookmark
 
     outline = [
@@ -856,7 +817,7 @@ def test_prefer_outline_keeps_heuristics_for_a_junky_outline(monkeypatch):
         Bookmark(1, "2 要求", 2),
         Bookmark(1, "3 方法", 3),
     ]
-    monkeypatch.setattr(pipeline, "read_pdf_bookmarks", lambda path: outline)
+    monkeypatch.setattr(parsing, "read_pdf_bookmarks", lambda path: outline)
     assert (
         pipeline._prefer_outline_bookmarks(synth, Path("a.pdf")) is synth
     )
@@ -871,7 +832,6 @@ async def test_failed_ingest_records_provenance_row(tmp_path):
     """
     engine = make_engine(tmp_path / "incite.db")
     await init_db(engine)
-    set_engine(engine)
 
     class ExplodingOcr:
         async def parse_pdf(self, pdf_path, out_dir):
@@ -881,7 +841,8 @@ async def test_failed_ingest_records_provenance_row(tmp_path):
     pdf.write_bytes(b"%PDF-1.4")
     with pytest.raises(RuntimeError):
         await ingest_path(
-            pdf, ocr_client=ExplodingOcr(), settings=settings_for(tmp_path)
+            pdf, ocr_client=ExplodingOcr(), settings=settings_for(tmp_path),
+            engine=engine,
         )
 
     async with session_factory(engine)() as db:
@@ -893,3 +854,176 @@ async def test_failed_ingest_records_provenance_row(tmp_path):
     assert rows, "a failed ingest wrote no provenance row"
     assert rows[-1]["status"] == "failed"
     assert "500" in (rows[-1]["error"] or "")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["parse", "persist", "commit"])
+async def test_forced_rebuild_preserves_published_document(tmp_path, monkeypatch, failure):
+    settings = settings_for(tmp_path)
+    engine = make_engine(settings.incite_db_path)
+    await init_db(engine)
+    source = tmp_path / "original.md"
+    source.write_text("# 1 范围\n适用于温度试验的仪器。", encoding="utf-8")
+    doc_id = await ingest_path(source, settings=settings, engine=engine)
+    cache = settings.ocr_dir / doc_id / "pages.json"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text("original")
+    tables = ("documents", "toc_nodes", "chunks", "chunk_fts", "doc_fts", "resources")
+
+    async def snapshot():
+        async with session_factory(engine)() as db:
+            return [(await db.execute(text(f"SELECT * FROM {table}"))).all()
+                    for table in tables]
+
+    before = await snapshot()
+    assert before[2] and before[3]
+    original_parse = pipeline._parse
+
+    async def parse(path, doc_id, settings, *args, **kwargs):
+        target = settings.ocr_dir / doc_id / "pages.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("replacement")
+        if failure == "parse":
+            raise RuntimeError("parse failure")
+        return await original_parse(path, doc_id, settings, *args, **kwargs)
+
+    async def fail_after_index(*args, **kwargs):
+        await original_index(*args, **kwargs)
+        raise RuntimeError("persist failure")
+
+    original_index = indexing.index_document
+    commit = pipeline.AsyncSession.commit
+
+    async def fail_commit(db):
+        if cache.read_text() == "replacement":
+            raise RuntimeError("commit failure")
+        await commit(db)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pipeline, "_parse", parse)
+        if failure == "commit":
+            patch.setattr(pipeline.AsyncSession, "commit", fail_commit)
+        else:
+            patch.setattr(indexing, "index_document", fail_after_index)
+        with pytest.raises(RuntimeError, match=f"{failure} failure"):
+            await ingest_path(source, settings=settings, force=True, title="replacement", engine=engine)
+    assert await snapshot() == before
+    assert cache.read_text() == "original"
+    async with session_factory(engine)() as db:
+        assert await db.scalar(text("SELECT count(*) FROM ingest_runs WHERE status='failed'")) == 1
+    assert await ingest_path(source, settings=settings, force=True, title="new", engine=engine) == doc_id
+    after = await snapshot()
+    assert len(after[2]) == len(before[2]) and len(after[3]) == len(before[3])
+    assert after[0][0]._mapping["title"] == "new"
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_force_publishes_local_ocr_images(tmp_path):
+    from app.ocr.cache import load_pages, save_pages
+
+    class ImageOcr(FakeOcr):
+        async def parse_pdf(self, pdf_path, out_dir):
+            parsed = await super().parse_pdf(pdf_path, out_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            image = out_dir / "figure.jpg"
+            image.write_bytes(b"new image")
+            page = parsed.pages[0]
+            page.blocks.append(OcrBlock("image", "", (10, 20, 50, 60), 3))
+            page.images["figure.jpg"] = image.as_uri()
+            save_pages(out_dir, parsed)
+            return parsed
+
+    settings = settings_for(tmp_path)
+    engine = make_engine(settings.incite_db_path)
+    await init_db(engine)
+    pdf = tmp_path / "demo.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    doc_id = await ingest_path(pdf, settings=settings, ocr_client=FakeOcr(), engine=engine)
+    await ingest_path(pdf, settings=settings, ocr_client=ImageOcr(), force=True, engine=engine)
+    cache = settings.ocr_dir / doc_id
+    assert load_pages(cache).pages[0].images["figure.jpg"] == (cache / "figure.jpg").as_uri()
+    async with session_factory(engine)() as db:
+        image = Path(await db.scalar(text("SELECT image_path FROM resources")))
+        assert image.parent == settings.resources_dir / doc_id
+        assert image.read_bytes() == b"new image"
+    assert not list(settings.incite_data_dir.glob(".rebuild-*"))
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["ingest", "force", "reindex"])
+async def test_preparation_allows_another_writer(tmp_path, monkeypatch, operation):
+    """A second SQLite writer must be able to start during TOC and image work."""
+    import sqlite3
+    from app.ingest.reindex import reindex_document
+
+    settings = settings_for(tmp_path)
+    engine = make_engine(settings.incite_db_path)
+    await init_db(engine)
+    source = tmp_path / "sample.md"
+    source.write_text("# 1 范围\n温度试验的要求", encoding="utf-8")
+    if operation != "ingest":
+        doc_id = await ingest_path(source, settings=settings, engine=engine)
+    checks = []
+
+    def check_writer(stage):
+        with sqlite3.connect(settings.incite_db_path, timeout=0) as other:
+            other.execute("BEGIN IMMEDIATE")
+            other.rollback()
+        checks.append(stage)
+
+    build = indexing.build_toc
+
+    def build_toc(*args, **kwargs):
+        check_writer("toc")
+        return build(*args, **kwargs)
+
+    async def fetch(client, url, target, **kwargs):
+        check_writer("image")
+        target.write_bytes(b"jpeg")
+        return True
+
+    def blocks(pages):
+        block = OcrBlock("image", "", (0, 0, 1, 1), 1)
+        pages[0].images["img"] = "data:image/jpeg;base64,AA=="
+        yield pages[0], block, [], "fig_0_0", "figure"
+
+    monkeypatch.setattr(indexing, "build_toc", build_toc)
+    monkeypatch.setattr(media, "_iter_resource_blocks", blocks)
+    monkeypatch.setattr(media, "_fetch_image", fetch)
+    try:
+        if operation == "reindex":
+            await reindex_document(doc_id, settings, engine=engine)
+        else:
+            await ingest_path(source, settings=settings, force=operation == "force", engine=engine)
+        assert checks == ["toc", "image"]
+    finally:
+        await engine.dispose()
+
+
+async def test_concurrent_libraries_keep_ingest_and_reindex_isolated(tmp_path):
+    import asyncio
+
+    from app.ingest.reindex import reindex_all
+
+    async def exercise(name):
+        root = tmp_path / name
+        root.mkdir()
+        settings = settings_for(root)
+        engine = make_engine(settings.incite_db_path)
+        try:
+            await init_db(engine)
+            source = root / "sample.md"
+            source.write_text(f"# {name}\n\nOnly in {name}.", encoding="utf-8")
+            doc_id = await ingest_path(source, settings=settings, engine=engine)
+            assert await reindex_all(settings, engine=engine) == [doc_id]
+            async with session_factory(engine)() as db:
+                assert (await db.execute(text("SELECT id FROM documents"))).scalars().all() == [doc_id]
+                assert name in (await db.execute(text("SELECT content FROM chunks"))).scalar_one()
+            return doc_id
+        finally:
+            await engine.dispose()
+
+    first, second = await asyncio.gather(exercise("alpha"), exercise("beta"))
+    assert first != second

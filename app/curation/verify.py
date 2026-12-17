@@ -25,7 +25,7 @@ import json
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..index.activity import lesson_write
+from app.activity.lessons import lesson_write
 from ..models import TocNode
 from . import strategies
 from .ops import _node_issues, _norm
@@ -176,7 +176,7 @@ async def _search_replay(ctx) -> dict | None:
     if not rows:
         return None
 
-    from ..index.fts import search_chunks
+    from ..index.lexical import search_chunks
 
     ranks: list[int] = []
     for query, _last_id in rows:

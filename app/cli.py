@@ -8,7 +8,7 @@ from pathlib import Path
 from sqlalchemy import select, text
 
 from .config import get_settings
-from .db import init_db, make_engine, session_factory
+from .db import open_database, session_factory
 from .index.ask import ask_question
 from .index.documents import (
     get_document,
@@ -16,9 +16,9 @@ from .index.documents import (
     list_documents,
     library_overview,
 )
-from .index.fts import search_chunks
+from .index.lexical import search_chunks
 from .index.sections import read_section
-from .ingest.pipeline import ingest_path_result, set_engine
+from .ingest.pipeline import ingest_path_result
 from .ingest.reindex import (
     backfill_all_images,
     backfill_document_images,
@@ -33,10 +33,7 @@ DEFAULT_NAMESPACES = ["shared", "human"]
 
 async def _init(args=None) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             for name in DEFAULT_NAMESPACES:
                 if await db.get(Namespace, name) is None:
@@ -49,18 +46,13 @@ async def _init(args=None) -> int:
             await db.commit()
         print("initialized")
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _ingest(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
     json_output = bool(getattr(args, "json", False))
     actor = getattr(args, "actor", None) or "human"
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         force_ocr = getattr(args, "force_ocr", False)
         job_id = getattr(args, "job_id", None)
         if job_id:
@@ -94,11 +86,12 @@ async def _ingest(args) -> int:
             force=getattr(args, "force", False) or force_ocr,
             force_ocr=force_ocr,
             title=getattr(args, "title", None),
+            engine=engine,
         )
         note = (getattr(args, "ingest_note", "") or "").strip()
         if note and parsed:
             # Same rule as the job child: a duplicate keeps the existing note.
-            from .index import activity as activity_mod
+            from .activity import notes as activity_mod
 
             async with session_factory(engine)() as db:
                 await activity_mod.upsert_ingest_note(
@@ -119,8 +112,6 @@ async def _ingest(args) -> int:
         else:
             print(doc_id)
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _run_job(
@@ -139,7 +130,7 @@ async def _run_job(
     that exits: an MCP client connects per call, so the parent may be gone
     before OCR finishes.
     """
-    from .index import activity as activity_mod
+    from .activity import notes as activity_mod
     from .index import collections as collections_mod
     from .index import similarity
     from .ingest import jobs as jobs_mod
@@ -279,6 +270,7 @@ async def _ingest_with_heartbeat(
             settings=settings,
             image_mode=image_mode,
             title=title,
+            engine=engine,
         )
     finally:
         beat.cancel()
@@ -330,10 +322,7 @@ async def _similar_for(db, doc, similarity) -> list[dict]:
 
 async def _stats(args=None) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             docs = (await db.execute(text("select count(*) from documents"))).scalar()
             tocs = (await db.execute(text("select count(*) from toc_nodes"))).scalar()
@@ -342,16 +331,11 @@ async def _stats(args=None) -> int:
         print(f"toc_nodes: {tocs}")
         print(f"chunks: {chunks}")
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _overview(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             data = await library_overview(db)
         if getattr(args, "json", False):
@@ -366,16 +350,11 @@ async def _overview(args) -> int:
                     f"  {doc['doc_id']}  {doc['status']}  {doc['title']}"
                 )
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _docs(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             documents = await list_documents(
                 db,
@@ -393,16 +372,11 @@ async def _docs(args) -> int:
                     f"{doc['doc_type'] or '-'}\t{doc['title']}\t{summary}"
                 )
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _doc(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             document = await get_document(db, args.doc_id)
         if getattr(args, "json", False):
@@ -426,16 +400,11 @@ async def _doc(args) -> int:
                 f"pages {pages}"
             )
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _toc(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         if getattr(args, "json", False):
             async with session_factory(engine)() as db:
                 data = await get_toc(
@@ -493,16 +462,11 @@ async def _toc(args) -> int:
         for issue in issues[:8]:
             print(f"  {issue.severity}: {issue.message}")
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _search(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             hits = await search_chunks(db, args.query, top_k=args.top)
         if getattr(args, "json", False):
@@ -522,16 +486,11 @@ async def _search(args) -> int:
                 f"{hit.get('snippet', '')}"
             )
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _read(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             result = await read_section(
                 db,
@@ -555,16 +514,11 @@ async def _read(args) -> int:
         if result.get("next_cursor") is not None:
             print(f"\n[next_cursor={result['next_cursor']}]")
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _ask(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             result = await ask_question(
                 db,
@@ -592,28 +546,21 @@ async def _ask(args) -> int:
                 f"{citation['heading_path']}（PDF p.{pages}）"
             )
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _reindex(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         if args.all_docs:
-            ids = await reindex_all(settings)
+            ids = await reindex_all(settings, engine=engine)
         elif args.doc_id:
-            ids = [await reindex_document(args.doc_id, settings)]
+            ids = [await reindex_document(args.doc_id, settings, engine=engine)]
         else:
             print("specify a doc_id or --all")
             return 2
         for doc_id in ids:
             print(doc_id)
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _backfill_simhash(args) -> int:
@@ -628,9 +575,7 @@ async def _backfill_simhash(args) -> int:
     from .models import Document
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             stmt = select(Document).where(Document.simhash.is_(None))
             if not args.all_docs:
@@ -644,29 +589,22 @@ async def _backfill_simhash(args) -> int:
             await db.commit()
         print(f"filled {filled} / {len(docs)}")
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _images(args) -> int:
     """Download figure images an earlier ingest failed to fetch."""
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         if args.all_docs:
-            results = await backfill_all_images(settings)
+            results = await backfill_all_images(settings, engine=engine)
         elif args.doc_id:
-            results = [await backfill_document_images(args.doc_id, settings)]
+            results = [await backfill_document_images(args.doc_id, settings, engine=engine)]
         else:
             print("specify a doc_id or --all")
             return 2
         for result in results:
             print(json.dumps(result, ensure_ascii=False))
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _collections(args) -> int:
@@ -685,10 +623,7 @@ async def _collections(args) -> int:
     )
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             if args.action == "list":
                 rows = await list_collections(db)
@@ -722,8 +657,6 @@ async def _collections(args) -> int:
                 return 0
         print(f"unknown action: {args.action}")
         return 2
-    finally:
-        await engine.dispose()
 
 
 async def _provenance(args) -> int:
@@ -731,10 +664,7 @@ async def _provenance(args) -> int:
     from .ingest.provenance import backfill_runs, run_out
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             if args.backfill:
                 result = await backfill_runs(db, settings, overwrite=args.overwrite)
@@ -760,8 +690,6 @@ async def _provenance(args) -> int:
                         f"nodes={row.node_count if row.node_count is not None else '-'}"
                     )
             return 0
-    finally:
-        await engine.dispose()
 
 
 async def _toc_review(args) -> int:
@@ -776,10 +704,7 @@ async def _toc_review(args) -> int:
     from .models import Document
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             if args.task:
                 from .ingest.toc_review import consume_review_task
@@ -864,8 +789,6 @@ async def _toc_review(args) -> int:
                 f"pending {proposal['pending_ops']} / dropped {proposal['dropped_ops']}"
             )
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _baseline(args) -> int:
@@ -874,10 +797,7 @@ async def _baseline(args) -> int:
     from .models import Document
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             if args.action == "create":
                 if args.all_docs:
@@ -966,8 +886,6 @@ async def _baseline(args) -> int:
 
         print(f"unknown action: {args.action}")
         return 2
-    finally:
-        await engine.dispose()
 
 
 async def _anchor_ids(args) -> int:
@@ -975,10 +893,7 @@ async def _anchor_ids(args) -> int:
     from .curation.migrate import anchor_all, anchor_document
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             if args.all_docs:
                 results = await anchor_all(db)
@@ -991,8 +906,6 @@ async def _anchor_ids(args) -> int:
         for result in results:
             print(json.dumps(result, ensure_ascii=False))
         return 0
-    finally:
-        await engine.dispose()
 
 
 def main(argv: list[str] | None = None) -> int:

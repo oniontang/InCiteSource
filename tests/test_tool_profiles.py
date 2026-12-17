@@ -119,3 +119,20 @@ async def test_library_overview_reports_collection_descriptions(tmp_path):
     }
     assert descriptions["电子标准"] == "国标行标"
     assert descriptions["求职"] == "JD 与个人经历"
+
+
+async def test_extension_registration_is_profile_scoped(monkeypatch):
+    from app import mcp_server
+
+    monkeypatch.setattr(mcp_server, "_REGISTRY", list(_REGISTRY))
+    monkeypatch.setattr(mcp_server, "server", build_server(PROFILE_FULL))
+
+    @mcp_server.tool(name="extension", profile=PROFILE_FULL)
+    def custom_tool() -> str:
+        return "ok"
+
+    assert "extension" in _names(await mcp_server.server.list_tools())
+    assert "extension" in await _tool_names(PROFILE_FULL)
+    assert "extension" not in await _tool_names(PROFILE_DEFAULT)
+    with pytest.raises(ValueError, match="Duplicate tool"):
+        mcp_server.tool(name="extension")(custom_tool)

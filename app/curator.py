@@ -24,8 +24,7 @@ from .config import get_settings
 from .curation import runner
 from .curation import lock as runner_lock
 from .curation.outcomes import strategy_report
-from .db import init_db, make_engine, session_factory
-from .ingest.pipeline import set_engine
+from .db import open_database, session_factory
 from .models import CurationProposal
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
@@ -76,65 +75,61 @@ def _print_run(result: dict, as_json: bool) -> None:
 
 async def _run(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    use_agent = True if args.agent else (False if args.no_agent else None)
-    if args.once:
-        interval = 0.0
-    elif args.every is not None:
-        interval = max(0.0, float(args.every))
-    else:
-        # No flag: use the 编修 interval only when the user actually saved
-        # settings (stored row). The shipped default is a UI suggestion, not
-        # a reason to turn a one-shot `curator run` into a daemon.
-        from sqlalchemy import select as _select
+    async with open_database(settings.incite_db_path) as engine:
+        use_agent = True if args.agent else (False if args.no_agent else None)
+        if args.once:
+            interval = 0.0
+        elif args.every is not None:
+            interval = max(0.0, float(args.every))
+        else:
+            # No flag: use the 编修 interval only when the user actually saved
+            # settings (stored row). The shipped default is a UI suggestion, not
+            # a reason to turn a one-shot `curator run` into a daemon.
+            from sqlalchemy import select as _select
 
-        from .models import AgentSetting
+            from .models import AgentSetting
 
-        async with session_factory(engine)() as db:
-            row = (
-                await db.execute(
-                    _select(AgentSetting).where(AgentSetting.name == "bianxiu")
-                )
-            ).scalar_one_or_none()
-        stored = (row.config if row else {}) or {}
-        interval = max(0.0, float(stored.get("interval") or 0)) * 60
-    try:
-        while True:
             async with session_factory(engine)() as db:
-                await runner.recover_stale_jobs(db)
-                try:
-                    result = await runner.run_once(
-                        db,
-                        settings.incite_data_dir,
-                        limit=args.limit,
-                        max_chunk_chars=settings.incite_max_chunk_chars,
-                        use_agent=use_agent,
-                        wall_clock_minutes=args.wall_clock,
-                        verify=args.verify,
+                row = (
+                    await db.execute(
+                        _select(AgentSetting).where(AgentSetting.name == "bianxiu")
                     )
-                except runner_lock.CuratorBusy as exc:
-                    print(f"skipped: {exc}")
-                    if not interval:
-                        return 3
-                    result = None
-            if result is not None:
-                _print_run(result, args.json)
-            if not interval:
-                return 0
-            # Periodic maintenance: the loop is the scheduler. Each pass
-            # takes the same single-instance lock, so a manual run and a
-            # scheduled one never overlap.
-            try:
-                await asyncio.sleep(interval * 60)
-            except asyncio.CancelledError:
-                raise
-    except KeyboardInterrupt:
-        print("stopped")
-        return 0
-    finally:
-        await engine.dispose()
+                ).scalar_one_or_none()
+            stored = (row.config if row else {}) or {}
+            interval = max(0.0, float(stored.get("interval") or 0)) * 60
+        try:
+            while True:
+                async with session_factory(engine)() as db:
+                    await runner.recover_stale_jobs(db)
+                    try:
+                        result = await runner.run_once(
+                            db,
+                            settings.incite_data_dir,
+                            limit=args.limit,
+                            max_chunk_chars=settings.incite_max_chunk_chars,
+                            use_agent=use_agent,
+                            wall_clock_minutes=args.wall_clock,
+                            verify=args.verify,
+                        )
+                    except runner_lock.CuratorBusy as exc:
+                        print(f"skipped: {exc}")
+                        if not interval:
+                            return 3
+                        result = None
+                if result is not None:
+                    _print_run(result, args.json)
+                if not interval:
+                    return 0
+                # Periodic maintenance: the loop is the scheduler. Each pass
+                # takes the same single-instance lock, so a manual run and a
+                # scheduled one never overlap.
+                try:
+                    await asyncio.sleep(interval * 60)
+                except asyncio.CancelledError:
+                    raise
+        except KeyboardInterrupt:
+            print("stopped")
+            return 0
 
 
 async def _undo(args) -> int:
@@ -144,10 +139,7 @@ async def _undo(args) -> int:
     from .curation.undo import undo_proposal
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             if not args.proposal:
                 # The common human request is "undo the last thing the
@@ -192,8 +184,6 @@ async def _undo(args) -> int:
                     "curator 介入前的基线。"
                 )
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _verify(args) -> int:
@@ -203,10 +193,7 @@ async def _verify(args) -> int:
     from .models import CurationOutcome, Document
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             doc = await db.get(Document, args.doc_id)
             if doc is None:
@@ -257,8 +244,6 @@ async def _verify(args) -> int:
                     f"{row.kind or '-'} / {row.strategy or '-'} {row.created_at}"
                 )
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _repair_snapshots(args) -> int:
@@ -266,18 +251,13 @@ async def _repair_snapshots(args) -> int:
     from .curation.undo import backfill_snapshots
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             result = await backfill_snapshots(db, dry_run=args.dry_run)
             if not args.dry_run:
                 await db.commit()
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _audit(args) -> int:
@@ -285,10 +265,7 @@ async def _audit(args) -> int:
     from .curation.snapshots import CurationSnapshot
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             applied = (
                 (
@@ -344,16 +321,11 @@ async def _audit(args) -> int:
                         f"applied={row.applied_ops}  {row.created_at}"
                     )
         return 0 if not missing else 1
-    finally:
-        await engine.dispose()
 
 
 async def _report(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             rows = await strategy_report(db)
         if args.json:
@@ -375,16 +347,11 @@ async def _report(args) -> int:
                 f"{row.get('pending', 0):>7}  {delta}"
             )
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _proposals(args) -> int:
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             stmt = select(CurationProposal).order_by(CurationProposal.created_at.desc())
             if args.doc:
@@ -431,8 +398,6 @@ async def _proposals(args) -> int:
             )
         print(f"{len(rows)} proposal(s)")
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _replay(args) -> int:
@@ -440,10 +405,7 @@ async def _replay(args) -> int:
     from .curation.search_quality import replay_zero_hits
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             payload = await replay_zero_hits(
                 db, days=args.days, limit=args.limit, top_k=args.top
@@ -471,8 +433,6 @@ async def _replay(args) -> int:
                 f"{_safe(item['query'], 50)}{suffix}"
             )
         return 0
-    finally:
-        await engine.dispose()
 
 
 async def _signals(args) -> int:
@@ -480,10 +440,7 @@ async def _signals(args) -> int:
     from .curation.signals import collect_signals
 
     settings = get_settings()
-    engine = make_engine(settings.incite_db_path)
-    await init_db(engine)
-    set_engine(engine)
-    try:
+    async with open_database(settings.incite_db_path) as engine:
         async with session_factory(engine)() as db:
             payload = await collect_signals(
                 db,
@@ -545,8 +502,6 @@ async def _signals(args) -> int:
                 + "、".join(f"{status} {count}" for status, count in payload["errata"].items())
             )
         return 0
-    finally:
-        await engine.dispose()
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -113,7 +113,6 @@ async def seed_database(tmp_path: Path) -> Path:
     # populate FTS the way ingest would
     from app.index.fts import index_document
 
-    engine = make_engine(db_path)
     async with session_factory(engine)() as db:
         doc = await db.get(Document, "doc1")
         chunks = (await db.execute(sqlalchemy_select(Chunk).where(Chunk.doc_id == "doc1"))).scalars().all()
@@ -333,6 +332,9 @@ async def test_api_document_detail_with_resources(tmp_path):
     await seed_database(tmp_path)
     with make_client(tmp_path) as client:
         data = client.get("/api/documents/doc1").json()
+        provenance = client.get("/api/documents/doc1/provenance")
+        assert provenance.status_code == 200
+        assert provenance.json() == data["provenance"]
     assert data["document"]["title"] == "Demo document"
     assert data["document"]["ns"] == "shared"
     assert len(data["nodes"]) == 2
@@ -682,7 +684,7 @@ def test_api_endpoints_test_pings_llm(tmp_path, monkeypatch):
         captured["effort"] = settings.incite_llm_reasoning_effort
         return "ok"
 
-    monkeypatch.setattr("app.web_api.llm_complete", fake_complete)
+    monkeypatch.setattr("app.api.routes.endpoints.llm_complete", fake_complete)
 
     with make_client(tmp_path) as client:
         row = client.post(
@@ -703,7 +705,7 @@ def test_api_endpoints_test_pings_llm(tmp_path, monkeypatch):
         assert captured["effort"] == "low"
 
         monkeypatch.setattr(
-            "app.web_api.llm_complete",
+            "app.api.routes.endpoints.llm_complete",
             lambda *a, **kw: (_ for _ in ()).throw(LLMError("down")),
         )
         failed = client.post(f"/api/endpoints/{row['id']}/test").json()
@@ -751,7 +753,7 @@ async def test_api_bench_submit_runs_in_background(tmp_path, monkeypatch):
             (scenario_id, list(doc_ids), list(endpoint_ids), list(ocr_endpoint_ids or []))
         )
 
-    monkeypatch.setattr("app.web_api.run_scenario", fake_runner)
+    monkeypatch.setattr("app.api.routes.bench.run_scenario", fake_runner)
 
     with make_client(tmp_path) as client:
         response = client.post(
@@ -792,7 +794,7 @@ async def test_api_bench_submit_without_default_endpoint_400(tmp_path, monkeypat
             "/api/endpoints",
             json={"name": "nd", "base_url": "http://n/v1", "api_key": "kk-0000", "model": "m"},
         ).json()["endpoint"]
-        monkeypatch.setattr("app.web_api.run_scenario", lambda *a, **k: None)
+        monkeypatch.setattr("app.api.routes.bench.run_scenario", lambda *a, **k: None)
         response = client.post(
             "/api/bench", json={"doc_ids": ["doc1"], "endpoint_ids": [row["id"]]}
         )
@@ -803,7 +805,7 @@ async def test_api_bench_submit_without_default_endpoint_400(tmp_path, monkeypat
 
 @pytest.mark.asyncio
 async def test_api_bench_submit_unknown_doc_404(tmp_path, monkeypatch):
-    monkeypatch.setattr("app.web_api.run_scenario", lambda *a, **k: None)
+    monkeypatch.setattr("app.api.routes.bench.run_scenario", lambda *a, **k: None)
     endpoint_id = _seed_endpoint(tmp_path)
     with make_client(tmp_path) as client:
         response = client.post(
@@ -1509,3 +1511,46 @@ async def test_api_delete_document_purges_rows_files_and_index(tmp_path):
                 f"SELECT COUNT(*) FROM {table} WHERE doc_id = ?", ("doc2",)
             ).fetchone()[0]
             assert count == 0, f"{table} still holds rows for the deleted document"
+
+
+@pytest.mark.asyncio
+async def test_search_metadata_only_reads_hit_documents(tmp_path):
+    from sqlalchemy import event
+    from app.services.search import hit_documents
+
+    engine = make_engine(await seed_database(tmp_path))
+    reads = []
+
+    @event.listens_for(engine.sync_engine, "before_cursor_execute")
+    def capture(conn, cursor, statement, params, context, many):
+        reads.append((statement, params))
+
+    async with session_factory(engine)() as db:
+        assert await hit_documents(db, []) == {}
+        assert not reads
+        docs = await hit_documents(db, [{"doc_id": "doc1"}] * 3)
+        assert docs["doc1"]["title"] == "Demo document"
+        assert docs["doc1"]["namespace_id"] == "shared"
+        assert len(reads) == 1
+        assert "WHERE documents.id IN" in reads[0][0]
+        assert reads[0][1] == ("doc1",)
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_search_survives_usage_log_failure(tmp_path, monkeypatch):
+    from app.activity import usage as activity
+
+    db_path = await seed_database(tmp_path)
+    write = activity.usage_log_write
+
+    async def fail(*args, **kwargs):
+        await write(*args, **kwargs)
+        raise RuntimeError("usage failure")
+
+    monkeypatch.setattr(activity, "usage_log_write", fail)
+    with make_client(tmp_path) as client:
+        hit = client.get("/api/search", params={"q": "温度"}).json()["results"][0]
+        assert (hit["doc"], hit["ns"]) == ("Demo document", "shared")
+    with sqlite3.connect(db_path) as db:
+        assert db.execute("SELECT count(*) FROM usage_log").fetchone()[0] == 0
